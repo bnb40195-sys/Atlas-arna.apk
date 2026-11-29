@@ -367,14 +367,35 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
 
   const baseScale = useMemo(() => Math.max(110, Math.min(size.width / 6.2, size.height / 3.8)), [size]);
 
+  const baseProjection = useMemo(() => {
+    return geoMercator()
+      .scale(baseScale)
+      .translate([size.width / 2, size.height / 2]);
+  }, [baseScale, size.width, size.height]);
+
+  const basePathGenerator = useMemo(() => geoPath().projection(baseProjection), [baseProjection]);
+  const graticulePath = useMemo(() => basePathGenerator(geoGraticule10()) || '', [basePathGenerator]);
+
+  const compiledCountries = useMemo(() => {
+    return countriesGeo.map((geo, idx) => {
+      const idStr = String(geo.id ?? idx);
+      const paddedId = idStr.padStart(3, '0');
+      const matchedCountry = countryByNumeric.get(paddedId) || countryByNumeric.get(idStr) || null;
+      return {
+        key: `${paddedId}-${idx}`,
+        paddedId,
+        matchedCountry,
+        fallbackName: geo.properties?.name || '',
+        d: basePathGenerator(geo) || '',
+      };
+    });
+  }, [countriesGeo, basePathGenerator, countryByNumeric]);
+
   const projection = useMemo(() => {
     return geoMercator()
       .scale(baseScale * zoom)
       .translate([size.width / 2 + pan.x, size.height / 2 + pan.y]);
   }, [baseScale, zoom, size.width, size.height, pan.x, pan.y]);
-
-  const pathGenerator = useMemo(() => geoPath().projection(projection), [projection]);
-  const graticulePath = useMemo(() => pathGenerator(geoGraticule10()) || '', [pathGenerator]);
 
   const flyToCoordinates = useCallback(
     (lng: number, lat: number, targetZoom: number) => {
@@ -873,14 +894,14 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
         role="img"
         aria-label={t.mapTitle}
       >
-        <path d={graticulePath} fill="none" stroke={palette.graticule} strokeWidth={0.75} />
+        {/* GPU-transformed Graticule & Country Polygons (50m resolution, precomputed per viewport size) */}
+        <g
+          transform={`translate(${size.width / 2 + pan.x}, ${size.height / 2 + pan.y}) scale(${zoom}) translate(${-size.width / 2}, ${-size.height / 2})`}
+        >
+          <path d={graticulePath} fill="none" stroke={palette.graticule} strokeWidth={0.75 / zoom} />
 
-        {/* Country & Territory Landmass Polygons (50m resolution) */}
-        <g>
-          {countriesGeo.map((geo, idx) => {
-            const idStr = String(geo.id ?? idx);
-            const paddedId = idStr.padStart(3, '0');
-            const matchedCountry = countryByNumeric.get(paddedId) || countryByNumeric.get(idStr);
+          {compiledCountries.map((item) => {
+            const { key, paddedId, matchedCountry, fallbackName, d } = item;
             const isSelected =
               selectedCountry &&
               matchedCountry &&
@@ -895,18 +916,16 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
                   ? palette.landKnown
                   : palette.land;
 
-            const d = pathGenerator(geo) || '';
             const displayName =
-              matchedCountry?.names[preferences.mapLanguage] || geo.properties?.name || '';
+              matchedCountry?.names[preferences.mapLanguage] || fallbackName;
 
             return (
               <path
-                key={paddedId + '-' + idx}
+                key={key}
                 d={d}
                 fill={fill}
                 stroke={palette.border}
-                strokeWidth={isSelected ? 1.5 : Math.max(0.4, 0.85 / Math.sqrt(zoom))}
-                className="transition-colors duration-150"
+                strokeWidth={(isSelected ? 1.5 : Math.max(0.4, 0.85 / Math.sqrt(zoom))) / zoom}
                 onMouseEnter={(ev) => {
                   setHoveredCountryId(paddedId);
                   const rect = containerRef.current?.getBoundingClientRect();

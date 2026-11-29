@@ -5,6 +5,7 @@ export type AppView =
   | 'features'
   | 'heritage'
   | 'quiz'
+  | 'compass'
   | 'preferences';
 
 export type SearchCategory = 'menu' | 'countries' | 'islands' | 'states' | 'cities';

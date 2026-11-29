@@ -1,14 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { Component, ErrorInfo, ReactNode, Suspense, lazy, useEffect, useState } from 'react';
 import {
   Check,
   Compass,
   Download,
-  Flag,
   Globe2,
   Landmark,
   Languages,
   LayoutGrid,
   Map as MapIcon,
+  Navigation,
   Palette,
   ShieldCheck,
   SlidersHorizontal,
@@ -38,12 +38,6 @@ import { GEO_FEATURES_DATA } from './data/geoFeatures';
 import { ARCHAEOLOGICAL_SITES } from './data/heritageData';
 import { UI_THEMES, getContrastTextForHex } from './data/uiTheme';
 import { UI_STRINGS } from './data/i18n';
-import { AtlasMap } from './components/AtlasMap';
-import { SearchExploreView } from './components/SearchExploreView';
-import { FeaturesView } from './components/FeaturesView';
-import { HeritageView } from './components/HeritageView';
-import { QuizView } from './components/QuizView';
-import { PreferencesView } from './components/PreferencesView';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAComponents';
 import { getCountryWikiArticle } from './data/wikiData';
 import {
@@ -51,6 +45,51 @@ import {
   FIFA_WORLD_RANKINGS,
   TRANSCONTINENTAL_COUNTRIES,
 } from './data/countryBordersAndFifa';
+
+const AtlasMap = lazy(() => import('./components/AtlasMap').then((m) => ({ default: m.AtlasMap })));
+const SearchExploreView = lazy(() =>
+  import('./components/SearchExploreView').then((m) => ({ default: m.SearchExploreView }))
+);
+const FeaturesView = lazy(() =>
+  import('./components/FeaturesView').then((m) => ({ default: m.FeaturesView }))
+);
+const HeritageView = lazy(() =>
+  import('./components/HeritageView').then((m) => ({ default: m.HeritageView }))
+);
+const QuizView = lazy(() => import('./components/QuizView').then((m) => ({ default: m.QuizView })));
+const CompassView = lazy(() =>
+  import('./components/CompassView').then((m) => ({ default: m.CompassView }))
+);
+const PreferencesView = lazy(() =>
+  import('./components/PreferencesView').then((m) => ({ default: m.PreferencesView }))
+);
+
+class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch(_error: Error, _info: ErrorInfo) {
+    // Prevent blank white screen on runtime errors
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="h-screen w-screen flex flex-col items-center justify-center p-6 text-center bg-[#0b1220] text-slate-100 gap-4">
+          <div className="text-base font-semibold">حدث خطأ غير متوقع أثناء التحميل</div>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-4 py-2 rounded-xl bg-teal-500 text-slate-950 text-sm font-semibold"
+          >
+            إعادة التحميل
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 const PREFS_KEY = 'tb_atlas_prefs_v3';
 const STATS_KEY = 'tb_atlas_quiz_stats_v3';
@@ -312,6 +351,14 @@ export default function App() {
       onClick: () => setView('quiz'),
     },
     {
+      id: 'compass',
+      title: t.menu.compass,
+      desc: t.home.compassCardDesc,
+      Icon: Navigation,
+      color: '#38bdf8',
+      onClick: () => setView('compass'),
+    },
+    {
       id: 'preferences',
       title: t.menu.preferences,
       desc: t.home.prefsCardDesc,
@@ -497,53 +544,78 @@ export default function App() {
     </div>
   );
 
+  const panelLoader = (
+    <div
+      className="flex-1 h-full flex items-center justify-center"
+      style={{ backgroundColor: 'var(--ui-bg)', color: 'var(--ui-muted)' }}
+    >
+      <div className="w-7 h-7 rounded-full border-2 border-current border-t-transparent animate-spin" />
+    </div>
+  );
+
   const renderLeftPanel = () => {
     switch (view) {
       case 'search':
         return (
-          <SearchExploreView
-            key={searchMountKey}
-            preferences={preferences}
-            initialCategory={searchInitialCategory}
-            initialCountryIso2={searchInitialCountryIso2}
-            onBack={() => setView('home')}
-            onOpenMap={openMapWithTarget}
-          />
+          <Suspense fallback={panelLoader}>
+            <SearchExploreView
+              key={searchMountKey}
+              preferences={preferences}
+              initialCategory={searchInitialCategory}
+              initialCountryIso2={searchInitialCountryIso2}
+              onBack={() => setView('home')}
+              onOpenMap={openMapWithTarget}
+            />
+          </Suspense>
         );
       case 'features':
         return (
-          <FeaturesView
-            preferences={preferences}
-            onBack={() => setView('home')}
-            onOpenMap={openMapWithTarget}
-          />
+          <Suspense fallback={panelLoader}>
+            <FeaturesView
+              preferences={preferences}
+              onBack={() => setView('home')}
+              onOpenMap={openMapWithTarget}
+            />
+          </Suspense>
         );
       case 'heritage':
         return (
-          <HeritageView
-            preferences={preferences}
-            onBack={() => setView('home')}
-            onOpenMap={openMapWithTarget}
-          />
+          <Suspense fallback={panelLoader}>
+            <HeritageView
+              preferences={preferences}
+              onBack={() => setView('home')}
+              onOpenMap={openMapWithTarget}
+            />
+          </Suspense>
         );
       case 'quiz':
         return (
-          <QuizView
-            preferences={preferences}
-            quizStats={quizStats}
-            onRecordResult={handleRecordQuizResult}
-            onBack={() => setView('home')}
-          />
+          <Suspense fallback={panelLoader}>
+            <QuizView
+              preferences={preferences}
+              quizStats={quizStats}
+              onRecordResult={handleRecordQuizResult}
+              onBack={() => setView('home')}
+            />
+          </Suspense>
+        );
+      case 'compass':
+        return (
+          <Suspense fallback={panelLoader}>
+            <CompassView preferences={preferences} onBack={() => setView('home')} />
+          </Suspense>
         );
       case 'preferences':
         return (
-          <PreferencesView
-            preferences={preferences}
-            onUpdate={updatePreferences}
-            onResetQuizStats={handleResetQuizStats}
-            onBack={() => setView('home')}
-            onTestLocationOnMap={() => setView('map')}
-          />
+          <Suspense fallback={panelLoader}>
+            <PreferencesView
+              preferences={preferences}
+              onUpdate={updatePreferences}
+              onResetQuizStats={handleResetQuizStats}
+              onBack={() => setView('home')}
+              onTestLocationOnMap={() => setView('map')}
+            />
+          </Suspense>
         );
       case 'map':
       case 'home':
@@ -553,11 +625,12 @@ export default function App() {
   };
 
   return (
-    <div
-      dir={isRtl ? 'rtl' : 'ltr'}
-      className="h-screen w-screen overflow-hidden flex"
-      style={{ backgroundColor: 'var(--ui-bg)', color: 'var(--ui-text)' }}
-    >
+    <AppErrorBoundary>
+      <div
+        dir={isRtl ? 'rtl' : 'ltr'}
+        className="h-screen w-screen overflow-hidden flex"
+        style={{ backgroundColor: 'var(--ui-bg)', color: 'var(--ui-text)' }}
+      >
       <OfflineIndicator uiLang={uiLang} />
 
       <aside
@@ -597,6 +670,20 @@ export default function App() {
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
+              onClick={() => setView('compass')}
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl border transition-opacity hover:opacity-85"
+              style={{
+                backgroundColor: 'var(--ui-surface-2)',
+                borderColor: 'var(--ui-border)',
+                color: 'var(--ui-accent)',
+              }}
+              title={t.menu.compass}
+              aria-label={t.menu.compass}
+            >
+              <Navigation className="w-4 h-4 shrink-0" />
+            </button>
+            <button
+              type="button"
               onClick={() => setView('home')}
               className="min-h-[40px] px-2.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-opacity hover:opacity-85"
               style={{
@@ -621,18 +708,20 @@ export default function App() {
         </header>
 
         <div className="flex-1 min-h-0 relative">
-          <AtlasMap
-            preferences={preferences}
-            mapTarget={mapTarget}
-            onClearTarget={() => setMapTarget(null)}
-            onUpdateTheme={(theme: MapTheme) => updatePreferences({ mapTheme: theme })}
-            onUpdateCustomColors={(colors: CustomMapColors) =>
-              updatePreferences({ mapTheme: 'custom', customMapColors: colors })
-            }
-            onUpdateLayers={(layers: MapLayerVisibility) => updatePreferences({ mapLayers: layers })}
-            onSelectTarget={(target: MapTarget) => setMapTarget(target)}
-            onOpenWiki={(iso2) => openCountryEncyclopedia(iso2)}
-          />
+          <Suspense fallback={panelLoader}>
+            <AtlasMap
+              preferences={preferences}
+              mapTarget={mapTarget}
+              onClearTarget={() => setMapTarget(null)}
+              onUpdateTheme={(theme: MapTheme) => updatePreferences({ mapTheme: theme })}
+              onUpdateCustomColors={(colors: CustomMapColors) =>
+                updatePreferences({ mapTheme: 'custom', customMapColors: colors })
+              }
+              onUpdateLayers={(layers: MapLayerVisibility) => updatePreferences({ mapLayers: layers })}
+              onSelectTarget={(target: MapTarget) => setMapTarget(target)}
+              onOpenWiki={(iso2) => openCountryEncyclopedia(iso2)}
+            />
+          </Suspense>
         </div>
       </main>
 
@@ -738,6 +827,7 @@ export default function App() {
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </AppErrorBoundary>
   );
 }

@@ -20,6 +20,7 @@ export interface UiStrings {
     features: string;
     heritage: string;
     quiz: string;
+    compass: string;
     preferences: string;
   };
   home: {
@@ -34,6 +35,7 @@ export interface UiStrings {
     featuresCardDesc: string;
     heritageCardDesc: string;
     quizCardDesc: string;
+    compassCardDesc: string;
     prefsCardDesc: string;
   };
   search: {
@@ -306,6 +308,7 @@ export const UI_STRINGS: Record<UiLanguage, UiStrings> = {
       features: 'المضائق والمحيطات والأنهار والطبيعة',
       heritage: 'المواقع الأثرية والتاريخ',
       quiz: 'الاختبارات الجغرافية',
+      compass: 'البوصلة واتجاه القبلة',
       preferences: 'المظهر والتفضيلات',
     },
     home: {
@@ -321,6 +324,7 @@ export const UI_STRINGS: Record<UiLanguage, UiStrings> = {
       featuresCardDesc: 'مضائق، محيطات، ممرات، بحار، أنهار، بحيرات، صحاري وغابات العالم',
       heritageCardDesc: 'المواقع الأثرية، المؤسسون والدول الحاكمة قديماً لكل بلد',
       quizCardDesc: 'اختبر معلوماتك في الأعلام والعواصم والمساحات والسكان',
+      compassCardDesc: 'بوصلة دقيقة لتحديد الشمال واتجاه القبلة وأي دولة على الخريطة',
       prefsCardDesc: 'تخصيص ألوان الخريطة والواجهة واللغات وإعدادات التطبيق',
     },
     search: {
@@ -591,6 +595,7 @@ export const UI_STRINGS: Record<UiLanguage, UiStrings> = {
       features: 'Straits, Oceans, Rivers & Nature',
       heritage: 'Archaeology & History',
       quiz: 'Geography Quizzes',
+      compass: 'Compass & Qibla',
       preferences: 'Theme & Preferences',
     },
     home: {
@@ -606,6 +611,7 @@ export const UI_STRINGS: Record<UiLanguage, UiStrings> = {
       featuresCardDesc: 'All major straits, oceans, canals, seas, rivers, lakes, deserts & forests',
       heritageCardDesc: 'World archaeological sites, founders & ancient empires',
       quizCardDesc: 'Test flags, capitals, areas, populations & dialing codes',
+      compassCardDesc: 'Live compass dial with North, Qibla bearing & target country azimuth',
       prefsCardDesc: 'Customize map colors, UI appearance, languages & app settings',
     },
     search: {
