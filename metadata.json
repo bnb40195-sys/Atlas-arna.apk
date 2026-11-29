@@ -1,0 +1,10 @@
+{
+  "name": "TB Atlas",
+  "description": "Interactive World Atlas, Geography Explorer, and Quiz Suite featuring vector maps, country, state & city search, customizable map themes, and 6 geography quiz modes.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

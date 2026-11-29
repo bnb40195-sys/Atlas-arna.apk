@@ -1,0 +1,72 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --ui-bg: #0b1220;
+    --ui-surface: #111a2e;
+    --ui-surface-2: #17233b;
+    --ui-hover: #1e2d4b;
+    --ui-border: #253554;
+    --ui-text: #f1f5f9;
+    --ui-muted: #94a3b8;
+    --ui-accent: #14b8a6;
+    --ui-accent-contrast: #042f2e;
+    --font-display: 'Noto Sans Arabic', 'Geeza Pro', 'Segoe UI', 'Tahoma', system-ui, -apple-system, sans-serif;
+    --font-body: 'Noto Sans Arabic', 'Geeza Pro', 'Segoe UI', 'Tahoma', system-ui, -apple-system, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: var(--font-body);
+    background-color: var(--ui-bg);
+    color: var(--ui-text);
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--ui-surface);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--ui-border);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ui-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

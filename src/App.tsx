@@ -1,0 +1,730 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Compass,
+  Download,
+  Flag,
+  Globe2,
+  Landmark,
+  Languages,
+  Map as MapIcon,
+  Palette,
+  ShieldCheck,
+  SlidersHorizontal,
+  Trophy,
+  Waves,
+  X,
+} from 'lucide-react';
+import {
+  AppView,
+  AtlasPreferences,
+  CustomMapColors,
+  LanguageCode,
+  MapLayerVisibility,
+  MapTarget,
+  MapTheme,
+  QuizMode,
+  QuizStats,
+  SearchCategory,
+} from './types/atlas';
+import {
+  COUNTRIES_DATA,
+  STATES_DATA,
+  CITIES_DATA,
+  LANGUAGE_LABELS,
+} from './data/atlasData';
+import { GEO_FEATURES_DATA } from './data/geoFeatures';
+import { ARCHAEOLOGICAL_SITES } from './data/heritageData';
+import { UI_THEMES, getContrastTextForHex } from './data/uiTheme';
+import { UI_STRINGS } from './data/i18n';
+import { AtlasMap } from './components/AtlasMap';
+import { SearchExploreView } from './components/SearchExploreView';
+import { FeaturesView } from './components/FeaturesView';
+import { HeritageView } from './components/HeritageView';
+import { QuizView } from './components/QuizView';
+import { PreferencesView } from './components/PreferencesView';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAComponents';
+import { getCountryWikiArticle } from './data/wikiData';
+import {
+  COUNTRY_LAND_BORDERS,
+  FIFA_WORLD_RANKINGS,
+  TRANSCONTINENTAL_COUNTRIES,
+} from './data/countryBordersAndFifa';
+
+const PREFS_KEY = 'tb_atlas_prefs_v3';
+const STATS_KEY = 'tb_atlas_quiz_stats_v3';
+
+const DEFAULT_PREFS: AtlasPreferences = {
+  uiLanguage: 'ar',
+  uiTheme: 'ocean',
+  customUiAccent: '#14b8a6',
+  fullScreenMode: false,
+  mapLanguage: 'ar',
+  searchLanguage: 'ar',
+  wikipediaLanguage: 'ar',
+  mapScaleBar: true,
+  mapTheme: 'dark',
+  customMapColors: {
+    ocean: '#0d1524',
+    land: '#1e293b',
+    border: '#3b4c68',
+    selected: '#14b8a6',
+  },
+  fontSize: 'medium',
+  gpsEnabled: true,
+  mapLayers: {
+    straits: true,
+    oceans: true,
+    passages: true,
+    seas: true,
+    rivers: true,
+    lakes: true,
+    deserts: true,
+    forests: true,
+    heritage: true,
+    islands: true,
+  },
+};
+
+const DEFAULT_STATS: QuizStats = {
+  bestScores: {
+    country_to_flag: { bestPct: 0, gamesPlayed: 0, bestStreak: 0 },
+    flag_to_country: { bestPct: 0, gamesPlayed: 0, bestStreak: 0 },
+    country_to_capital: { bestPct: 0, gamesPlayed: 0, bestStreak: 0 },
+    area: { bestPct: 0, gamesPlayed: 0, bestStreak: 0 },
+    population: { bestPct: 0, gamesPlayed: 0, bestStreak: 0 },
+    calling_codes: { bestPct: 0, gamesPlayed: 0, bestStreak: 0 },
+  },
+};
+
+const SOVEREIGN_COUNT = COUNTRIES_DATA.filter((c) => !c.isTerritory).length;
+const ISLANDS_COUNT = COUNTRIES_DATA.filter((c) => c.isTerritory).length;
+
+export default function App() {
+  const [view, setView] = useState<AppView>('home');
+  const [searchInitialCategory, setSearchInitialCategory] = useState<SearchCategory>('menu');
+  const [searchInitialCountryIso2, setSearchInitialCountryIso2] = useState<string | null>(null);
+  const [searchMountKey, setSearchMountKey] = useState(0);
+  const [mapTarget, setMapTarget] = useState<MapTarget | null>(null);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [packsModalOpen, setPacksModalOpen] = useState(false);
+  const [downloadedExport, setDownloadedExport] = useState(false);
+
+  const [preferences, setPreferences] = useState<AtlasPreferences>(() => {
+    try {
+      const raw = localStorage.getItem(PREFS_KEY);
+      if (!raw) return DEFAULT_PREFS;
+      const parsed = JSON.parse(raw);
+      return {
+        ...DEFAULT_PREFS,
+        ...parsed,
+        customMapColors: {
+          ...DEFAULT_PREFS.customMapColors,
+          ...(parsed.customMapColors || {}),
+        },
+        mapLayers: {
+          ...DEFAULT_PREFS.mapLayers,
+          ...(parsed.mapLayers || {}),
+        },
+      };
+    } catch {
+      return DEFAULT_PREFS;
+    }
+  });
+
+  const [quizStats, setQuizStats] = useState<QuizStats>(() => {
+    try {
+      const raw = localStorage.getItem(STATS_KEY);
+      return raw ? { ...DEFAULT_STATS, ...JSON.parse(raw) } : DEFAULT_STATS;
+    } catch {
+      return DEFAULT_STATS;
+    }
+  });
+
+  useEffect(() => {
+    const theme = UI_THEMES[preferences.uiTheme] || UI_THEMES.ocean;
+    const accent = preferences.customUiAccent || theme.defaultAccent;
+    const accentContrast = getContrastTextForHex(accent);
+
+    const root = document.documentElement;
+    root.lang = preferences.uiLanguage;
+    root.dir = preferences.uiLanguage === 'ar' ? 'rtl' : 'ltr';
+    root.classList.toggle('dark', theme.isDark);
+
+    root.style.setProperty('--ui-bg', theme.bg);
+    root.style.setProperty('--ui-surface', theme.surface);
+    root.style.setProperty('--ui-surface-2', theme.surface2);
+    root.style.setProperty('--ui-hover', theme.hover);
+    root.style.setProperty('--ui-border', theme.border);
+    root.style.setProperty('--ui-text', theme.text);
+    root.style.setProperty('--ui-muted', theme.muted);
+    root.style.setProperty('--ui-accent', accent);
+    root.style.setProperty('--ui-accent-contrast', accentContrast);
+
+    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+    if (metaThemeColor) {
+      metaThemeColor.setAttribute('content', theme.bg);
+    }
+
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(preferences));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [preferences]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STATS_KEY, JSON.stringify(quizStats));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [quizStats]);
+
+  const updatePreferences = (patch: Partial<AtlasPreferences>) => {
+    setPreferences((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleRecordQuizResult = (mode: QuizMode, pct: number, bestStreak: number) => {
+    setQuizStats((prev) => {
+      const curr = prev.bestScores[mode] || { bestPct: 0, gamesPlayed: 0, bestStreak: 0 };
+      return {
+        bestScores: {
+          ...prev.bestScores,
+          [mode]: {
+            bestPct: Math.max(curr.bestPct, pct),
+            gamesPlayed: curr.gamesPlayed + 1,
+            bestStreak: Math.max(curr.bestStreak, bestStreak),
+          },
+        },
+      };
+    });
+  };
+
+  const handleResetQuizStats = () => {
+    setQuizStats(DEFAULT_STATS);
+  };
+
+  const openSearchCategory = (category: SearchCategory) => {
+    setSearchInitialCategory(category);
+    setSearchInitialCountryIso2(null);
+    setSearchMountKey((k) => k + 1);
+    setView('search');
+  };
+
+  const openMapWithTarget = (target?: MapTarget) => {
+    if (target) {
+      setMapTarget(target);
+    }
+    setView('map');
+  };
+
+  const openCountryEncyclopedia = (iso2: string) => {
+    const found = COUNTRIES_DATA.find((c) => c.iso2 === iso2);
+    setSearchInitialCategory(found?.isTerritory ? 'islands' : 'countries');
+    setSearchInitialCountryIso2(iso2);
+    setSearchMountKey((k) => k + 1);
+    setView('search');
+  };
+
+  const handleDownloadAtlasJson = () => {
+    const payload = {
+      app: 'أطلس الحضارات / Civilizations Atlas',
+      exportedAt: new Date().toISOString(),
+      countriesCount: SOVEREIGN_COUNT,
+      dependentIslands: ISLANDS_COUNT,
+      geoFeaturesCount: GEO_FEATURES_DATA.length,
+      archaeologicalSitesCount: ARCHAEOLOGICAL_SITES.length,
+      encyclopediaProfilesCount: COUNTRIES_DATA.length,
+      countries: COUNTRIES_DATA,
+      encyclopediaProfiles: COUNTRIES_DATA.map((c) => getCountryWikiArticle(c)),
+      landBorders: COUNTRY_LAND_BORDERS,
+      transcontinentalCountries: TRANSCONTINENTAL_COUNTRIES,
+      fifaRankings: FIFA_WORLD_RANKINGS,
+      geoFeatures: GEO_FEATURES_DATA,
+      archaeologicalSites: ARCHAEOLOGICAL_SITES,
+      states: STATES_DATA,
+      cities: CITIES_DATA,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+      a.download = 'civilizations-atlas-data.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      setDownloadedExport(true);
+      setTimeout(() => setDownloadedExport(false), 3000);
+    };
+
+    const uiLang = preferences.uiLanguage;
+    const t = UI_STRINGS[uiLang];
+    const isRtl = uiLang === 'ar';
+    const BackIcon = isRtl ? ArrowRight : ArrowLeft;
+
+    const moduleCards = [
+      {
+        id: 'sovereign',
+        title: uiLang === 'ar' ? `الدول (${SOVEREIGN_COUNT})` : `Countries (${SOVEREIGN_COUNT})`,
+        desc: t.home.sovereignCardDesc,
+        Icon: Globe2,
+        color: '#14b8a6',
+        onClick: () => openSearchCategory('countries'),
+      },
+      {
+        id: 'islands',
+        title: uiLang === 'ar' ? `الجزر والأقاليم (${ISLANDS_COUNT})` : `Islands & Territories (${ISLANDS_COUNT})`,
+        desc: t.home.islandsCardDesc,
+        Icon: Compass,
+        color: '#38bdf8',
+        onClick: () => openSearchCategory('islands'),
+      },
+      {
+        id: 'features',
+        title:
+          uiLang === 'ar'
+            ? `المضائق والمحيطات والأنهار والطبيعة (${GEO_FEATURES_DATA.length})`
+            : `Straits, Oceans, Rivers & Nature (${GEO_FEATURES_DATA.length})`,
+        desc: t.home.featuresCardDesc,
+        Icon: Waves,
+        color: '#0ea5e9',
+        onClick: () => setView('features'),
+      },
+    {
+      id: 'heritage',
+      title: uiLang === 'ar' ? `المواقع الأثرية والتاريخ (${SOVEREIGN_COUNT})` : `Archaeology & History (${SOVEREIGN_COUNT})`,
+      desc: t.home.heritageCardDesc,
+      Icon: Landmark,
+      color: '#f59e0b',
+      onClick: () => setView('heritage'),
+    },
+    {
+      id: 'quiz',
+      title: t.menu.quiz,
+      desc: t.home.quizCardDesc,
+      Icon: Trophy,
+      color: '#10b981',
+      onClick: () => setView('quiz'),
+    },
+    {
+      id: 'preferences',
+      title: t.menu.preferences,
+      desc: t.home.prefsCardDesc,
+      Icon: Palette,
+      color: '#8b5cf6',
+      onClick: () => setView('preferences'),
+    },
+  ];
+
+  const renderHomeDashboard = () => (
+    <div
+      dir={isRtl ? 'rtl' : 'ltr'}
+      className="flex flex-col h-full relative"
+      style={{ backgroundColor: 'var(--ui-bg)', color: 'var(--ui-text)' }}
+    >
+      {/* Top Bar */}
+      <header
+        className="h-14 px-4 border-b flex items-center justify-between gap-2 shrink-0"
+        style={{ backgroundColor: 'var(--ui-surface)', borderColor: 'var(--ui-border)' }}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+            style={{
+              backgroundColor: 'var(--ui-accent)',
+              color: 'var(--ui-accent-contrast)',
+            }}
+          >
+            <Globe2 className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-base font-bold tracking-tight truncate">{t.appName}</h1>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0 relative">
+          <PWAInstallButton uiLang={uiLang} compact />
+          <button
+            type="button"
+            onClick={() => setPacksModalOpen(true)}
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl transition-opacity hover:opacity-80"
+            title={t.pwa.title}
+            aria-label={t.pwa.title}
+          >
+            <Download className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setView('preferences')}
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl transition-opacity hover:opacity-80"
+            title={t.menu.preferences}
+            aria-label={t.menu.preferences}
+          >
+            <SlidersHorizontal className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setLangMenuOpen((o) => !o)}
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl transition-opacity hover:opacity-80"
+            title={t.pwa.quickLang}
+            aria-label={t.pwa.quickLang}
+          >
+            <Languages className="w-5 h-5" />
+          </button>
+
+          {langMenuOpen && (
+            <div
+              className={`absolute top-12 w-52 border rounded-xl shadow-2xl py-1.5 z-40 ${
+                isRtl ? 'left-0' : 'right-0'
+              }`}
+              style={{
+                backgroundColor: 'var(--ui-surface)',
+                borderColor: 'var(--ui-border)',
+              }}
+            >
+              <div className="px-3 py-1.5 text-xs" style={{ color: 'var(--ui-muted)' }}>
+                {t.pwa.quickLang}
+              </div>
+              {(Object.keys(LANGUAGE_LABELS) as LanguageCode[]).map((code) => {
+                const active = preferences.mapLanguage === code;
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => {
+                      updatePreferences({
+                        uiLanguage:
+                          code === 'ar' ? 'ar' : code === 'en' ? 'en' : preferences.uiLanguage,
+                        mapLanguage: code,
+                        searchLanguage: code,
+                        wikipediaLanguage: code,
+                      });
+                      setLangMenuOpen(false);
+                    }}
+                    className="w-full px-3 py-2 text-start text-sm flex items-center justify-between transition-opacity hover:opacity-80"
+                    style={{
+                      color: active ? 'var(--ui-accent)' : 'var(--ui-text)',
+                    }}
+                  >
+                    <span>{LANGUAGE_LABELS[code].native}</span>
+                    {active && <Check className="w-4 h-4" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* Scrollable Redesigned Home Dashboard */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {/* Hero Card */}
+        <section
+          className="rounded-2xl border p-5 space-y-3.5"
+          style={{
+            backgroundColor: 'var(--ui-surface)',
+            borderColor: 'var(--ui-border)',
+          }}
+        >
+          <div
+            className="flex items-center gap-2 text-xs font-medium"
+            style={{ color: 'var(--ui-accent)' }}
+          >
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+            <span>{t.pwa.offlineReady}</span>
+          </div>
+
+          <h2 className="text-xl font-bold leading-snug">{t.home.heroTitle}</h2>
+          <p className="text-xs leading-relaxed" style={{ color: 'var(--ui-muted)' }}>
+            {t.home.heroDesc}
+          </p>
+
+          <div className="pt-1 flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setView('map')}
+              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: 'var(--ui-accent)',
+                color: 'var(--ui-accent-contrast)',
+              }}
+            >
+              <MapIcon className="w-4 h-4 shrink-0" />
+              <span>{t.home.openMapCta}</span>
+            </button>
+          </div>
+        </section>
+
+        {/* Atlas Modules Grid */}
+        <section className="space-y-2.5 pb-4">
+          <h3 className="text-xs font-semibold px-1" style={{ color: 'var(--ui-muted)' }}>
+            {t.home.sectionsTitle}
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {moduleCards.map((card) => {
+              const Icon = card.Icon;
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  onClick={card.onClick}
+                  className="rounded-2xl border p-4 text-start flex flex-col gap-2.5 min-h-[108px] transition-colors hover:opacity-95"
+                  style={{
+                    backgroundColor: 'var(--ui-surface)',
+                    borderColor: 'var(--ui-border)',
+                  }}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div
+                      className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: 'var(--ui-surface-2)' }}
+                    >
+                      <Icon className="w-5 h-5" style={{ color: card.color }} />
+                    </div>
+                    <div className="text-sm font-semibold leading-snug">{card.title}</div>
+                  </div>
+                  <p className="text-xs leading-relaxed" style={{ color: 'var(--ui-muted)' }}>
+                    {card.desc}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+
+  const renderLeftPanel = () => {
+    switch (view) {
+      case 'search':
+        return (
+          <SearchExploreView
+            key={searchMountKey}
+            preferences={preferences}
+            initialCategory={searchInitialCategory}
+            initialCountryIso2={searchInitialCountryIso2}
+            onBack={() => setView('home')}
+            onOpenMap={openMapWithTarget}
+          />
+        );
+      case 'features':
+        return (
+          <FeaturesView
+            preferences={preferences}
+            onBack={() => setView('home')}
+            onOpenMap={openMapWithTarget}
+          />
+        );
+      case 'heritage':
+        return (
+          <HeritageView
+            preferences={preferences}
+            onBack={() => setView('home')}
+            onOpenMap={openMapWithTarget}
+          />
+        );
+      case 'quiz':
+        return (
+          <QuizView
+            preferences={preferences}
+            quizStats={quizStats}
+            onRecordResult={handleRecordQuizResult}
+            onBack={() => setView('home')}
+          />
+        );
+      case 'preferences':
+        return (
+          <PreferencesView
+            preferences={preferences}
+            onUpdate={updatePreferences}
+            onResetQuizStats={handleResetQuizStats}
+            onBack={() => setView('home')}
+            onTestLocationOnMap={() => setView('map')}
+          />
+        );
+      case 'map':
+      case 'home':
+      default:
+        return renderHomeDashboard();
+    }
+  };
+
+  return (
+    <div
+      dir={isRtl ? 'rtl' : 'ltr'}
+      className="h-screen w-screen overflow-hidden flex"
+      style={{ backgroundColor: 'var(--ui-bg)', color: 'var(--ui-text)' }}
+    >
+      <OfflineIndicator uiLang={uiLang} />
+
+      <aside
+        className={`h-full flex-col ${isRtl ? 'border-l' : 'border-r'} ${
+          view === 'map'
+            ? 'hidden lg:flex lg:w-[430px] xl:w-[470px] shrink-0'
+            : 'flex w-full lg:w-[430px] xl:w-[470px] shrink-0'
+        }`}
+        style={{
+          backgroundColor: 'var(--ui-bg)',
+          borderColor: 'var(--ui-border)',
+        }}
+      >
+        {renderLeftPanel()}
+      </aside>
+
+      <main
+        className={`flex-1 h-full flex-col relative ${
+          view === 'map' ? 'flex' : 'hidden lg:flex'
+        }`}
+      >
+        <header
+          className="lg:hidden h-14 px-2 border-b flex items-center justify-between shrink-0"
+          style={{
+            backgroundColor: 'var(--ui-surface)',
+            borderColor: 'var(--ui-border)',
+          }}
+        >
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setView('home')}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full transition-opacity hover:opacity-80"
+              aria-label="Back"
+            >
+              <BackIcon className="w-5 h-5" />
+            </button>
+            <h1 className="text-lg font-semibold tracking-tight px-1">{t.mapTitle}</h1>
+          </div>
+          <button
+            type="button"
+            onClick={() => setView('preferences')}
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full transition-opacity hover:opacity-80"
+            aria-label={t.menu.preferences}
+          >
+            <SlidersHorizontal className="w-5 h-5" />
+          </button>
+        </header>
+
+        <div className="flex-1 min-h-0 relative">
+          <AtlasMap
+            preferences={preferences}
+            mapTarget={mapTarget}
+            onClearTarget={() => setMapTarget(null)}
+            onUpdateTheme={(theme: MapTheme) => updatePreferences({ mapTheme: theme })}
+            onUpdateCustomColors={(colors: CustomMapColors) =>
+              updatePreferences({ mapTheme: 'custom', customMapColors: colors })
+            }
+            onUpdateLayers={(layers: MapLayerVisibility) => updatePreferences({ mapLayers: layers })}
+            onSelectTarget={(target: MapTarget) => setMapTarget(target)}
+            onOpenWiki={(iso2) => openCountryEncyclopedia(iso2)}
+          />
+        </div>
+      </main>
+
+      {/* Offline Data & Export Modal */}
+      {packsModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
+          <div
+            className="w-full max-w-sm border rounded-2xl shadow-2xl p-5 space-y-4"
+            style={{
+              backgroundColor: 'var(--ui-surface)',
+              borderColor: 'var(--ui-border)',
+              color: 'var(--ui-text)',
+            }}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold">{t.pwa.title}</h3>
+              <button
+                type="button"
+                onClick={() => setPacksModalOpen(false)}
+                className="p-1 opacity-75 hover:opacity-100"
+                aria-label={t.quiz.close}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--ui-muted)' }}>
+              {t.pwa.desc}
+            </p>
+            <div
+              className="divide-y border rounded-xl overflow-hidden text-xs"
+              style={{
+                backgroundColor: 'var(--ui-surface-2)',
+                borderColor: 'var(--ui-border)',
+              }}
+            >
+              <div className="px-3.5 py-2.5 flex justify-between">
+                <span style={{ color: 'var(--ui-muted)' }}>{t.pwa.vectorReady}</span>
+                <span className="font-mono font-semibold" style={{ color: 'var(--ui-accent)' }}>
+                  {t.pwa.ready}
+                </span>
+              </div>
+              <div
+                className="px-3.5 py-2.5 flex justify-between"
+                style={{ borderColor: 'var(--ui-border)' }}
+              >
+                <span style={{ color: 'var(--ui-muted)' }}>{t.pwa.countriesCount}</span>
+                <span className="font-mono">{SOVEREIGN_COUNT}</span>
+              </div>
+              <div
+                className="px-3.5 py-2.5 flex justify-between"
+                style={{ borderColor: 'var(--ui-border)' }}
+              >
+                <span style={{ color: 'var(--ui-muted)' }}>{t.pwa.islandsCount}</span>
+                <span className="font-mono">{ISLANDS_COUNT}</span>
+              </div>
+              <div
+                className="px-3.5 py-2.5 flex justify-between"
+                style={{ borderColor: 'var(--ui-border)' }}
+              >
+                <span style={{ color: 'var(--ui-muted)' }}>{t.pwa.featuresCount}</span>
+                <span className="font-mono">{GEO_FEATURES_DATA.length}</span>
+              </div>
+              <div
+                className="px-3.5 py-2.5 flex justify-between"
+                style={{ borderColor: 'var(--ui-border)' }}
+              >
+                <span style={{ color: 'var(--ui-muted)' }}>{t.pwa.heritageCount}</span>
+                <span className="font-mono">{ARCHAEOLOGICAL_SITES.length}</span>
+              </div>
+              <div
+                className="px-3.5 py-2.5 flex justify-between"
+                style={{ borderColor: 'var(--ui-border)' }}
+              >
+                <span style={{ color: 'var(--ui-muted)' }}>{t.pwa.wikiCount}</span>
+                <span className="font-mono">{COUNTRIES_DATA.length}</span>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleDownloadAtlasJson}
+                className="flex-1 py-2.5 px-4 text-sm font-semibold rounded-xl transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: 'var(--ui-accent)',
+                  color: 'var(--ui-accent-contrast)',
+                }}
+              >
+                {downloadedExport ? t.pwa.exported : t.pwa.exportJson}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPacksModalOpen(false)}
+                className="py-2.5 px-4 border text-sm font-medium rounded-xl transition-opacity hover:opacity-80"
+                style={{
+                  backgroundColor: 'var(--ui-surface-2)',
+                  borderColor: 'var(--ui-border)',
+                  color: 'var(--ui-text)',
+                }}
+              >
+                {t.quiz.close}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
