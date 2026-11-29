@@ -4,6 +4,8 @@ import 'flag-icons/css/flag-icons.min.css';
 import App from './App.tsx';
 import './index.css';
 
-registerSW({ immediate: true });
+if (window.location.hostname !== 'appassets.androidplatform.net') {
+  registerSW({ immediate: true });
+}
 
 createRoot(document.getElementById('root')!).render(<App />);

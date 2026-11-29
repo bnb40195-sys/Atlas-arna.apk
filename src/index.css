@@ -61,6 +61,17 @@
   background: var(--ui-muted);
 }
 
+.fi,
+.fis {
+  forced-color-adjust: none;
+  color-scheme: only light;
+}
+
+img,
+svg {
+  forced-color-adjust: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

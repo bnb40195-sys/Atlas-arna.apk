@@ -269,9 +269,26 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
   const t = UI_STRINGS[uiLang];
   const isRtl = uiLang === 'ar';
 
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStartRef = useRef<{
+    dist: number;
+    zoom: number;
+    panX: number;
+    panY: number;
+    midX: number;
+    midY: number;
+  } | null>(null);
+
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setSize({ width: rect.width, height: rect.height });
+      }
+    };
+    measure();
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const { width, height } = entry.contentRect;
@@ -281,7 +298,11 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
       }
     });
     observer.observe(el);
-    return () => observer.disconnect();
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   }, []);
 
   const countryByNumeric = useMemo(() => {
@@ -464,20 +485,77 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setIsDragging(true);
-    dragStartRef.current = {
-      x: e.clientX,
-      y: e.clientY,
-      panX: pan.x,
-      panY: pan.y,
-      moved: false,
-    };
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore pointer capture errors on virtual pointers
+    }
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointersRef.current.size === 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dx = pts[1].x - pts[0].x;
+      const dy = pts[1].y - pts[0].y;
+      const dist = Math.hypot(dx, dy);
+      const rect = e.currentTarget.getBoundingClientRect();
+      const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
+      const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
+      pinchStartRef.current = {
+        dist: Math.max(1, dist),
+        zoom,
+        panX: pan.x,
+        panY: pan.y,
+        midX,
+        midY,
+      };
+      dragStartRef.current.moved = true;
+      setIsDragging(false);
+      return;
+    }
+
+    if (activePointersRef.current.size === 1) {
+      pinchStartRef.current = null;
+      setIsDragging(true);
+      dragStartRef.current = {
+        x: e.clientX,
+        y: e.clientY,
+        panX: pan.x,
+        panY: pan.y,
+        moved: false,
+      };
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (isDragging) {
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    if (activePointersRef.current.size === 2 && pinchStartRef.current) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const rect = e.currentTarget.getBoundingClientRect();
+      const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
+      const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
+      const start = pinchStartRef.current;
+
+      const nextZoom = Math.min(24, Math.max(0.85, start.zoom * (dist / start.dist)));
+      const ratio = nextZoom / start.zoom;
+      const startCx = size.width / 2 + start.panX;
+      const startCy = size.height / 2 + start.panY;
+      const nextCx = midX - (start.midX - startCx) * ratio;
+      const nextCy = midY - (start.midY - startCy) * ratio;
+
+      setZoom(nextZoom);
+      setPan({
+        x: nextCx - size.width / 2,
+        y: nextCy - size.height / 2,
+      });
+      return;
+    }
+
+    if (isDragging && activePointersRef.current.size <= 1) {
       const dx = e.clientX - dragStartRef.current.x;
       const dy = e.clientY - dragStartRef.current.y;
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
@@ -490,8 +568,24 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
     }
   };
 
-  const handlePointerUp = () => {
-    setIsDragging(false);
+  const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    if (activePointersRef.current.size < 2) {
+      pinchStartRef.current = null;
+    }
+    if (activePointersRef.current.size === 1) {
+      const remaining = Array.from(activePointersRef.current.values())[0];
+      dragStartRef.current = {
+        x: remaining.x,
+        y: remaining.y,
+        panX: pan.x,
+        panY: pan.y,
+        moved: true,
+      };
+      setIsDragging(true);
+    } else {
+      setIsDragging(false);
+    }
   };
 
   const handleZoomButton = (factor: number) => {
@@ -762,12 +856,16 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
       <svg
         width={size.width}
         height={size.height}
-        className={`block w-full h-full ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+        className={`block w-full h-full touch-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+        style={{ touchAction: 'none' }}
         onWheel={handleWheel}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerLeave={() => {
+        onPointerCancel={handlePointerUp}
+        onPointerLeave={(e) => {
+          activePointersRef.current.delete(e.pointerId);
+          pinchStartRef.current = null;
           setIsDragging(false);
           setHoveredCountryId(null);
           setHoveredInfo(null);

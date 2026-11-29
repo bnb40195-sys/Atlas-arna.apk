@@ -178,8 +178,10 @@ export const PWAInstallButton: React.FC<{ uiLang: UiLanguage; compact?: boolean 
 export const OfflineIndicator: React.FC<{ uiLang: UiLanguage }> = ({ uiLang }) => {
   const isOnline = useOnlineStatus();
   const t = UI_STRINGS[uiLang];
+  const isAndroidApk =
+    typeof window !== 'undefined' && window.location.hostname === 'appassets.androidplatform.net';
 
-  if (isOnline) return null;
+  if (isOnline || isAndroidApk) return null;
 
   return (
     <div

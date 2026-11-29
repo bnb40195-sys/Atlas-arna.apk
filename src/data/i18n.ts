@@ -197,6 +197,7 @@ export interface UiStrings {
     streak: string;
     promptCountryToFlag: string;
     promptFlagToCountry: string;
+    promptFlagToIsland: string;
     promptCapital: string;
     promptArea: string;
     promptPopulation: string;
@@ -218,6 +219,9 @@ export interface UiStrings {
     questionsCount: string;
     regionFilter: string;
     world: string;
+    countriesSection: string;
+    islandsSection: string;
+    islands: string;
     done: string;
     statsTitle: string;
     statsDesc: string;
@@ -479,7 +483,8 @@ export const UI_STRINGS: Record<UiLanguage, UiStrings> = {
       score: 'النتيجة',
       streak: 'التتابع',
       promptCountryToFlag: 'اختر العلم المطابق لـ',
-      promptFlagToCountry: 'لأي دولة أو إقليم يعود هذا العلم؟',
+      promptFlagToCountry: 'لأي دولة يعود هذا العلم؟',
+      promptFlagToIsland: 'لأي جزيرة يعود هذا العلم؟',
       promptCapital: 'ما هي عاصمة',
       promptArea: 'أي منهما أكبر في المساحة؟',
       promptPopulation: 'أي منهما أكبر في عدد السكان؟',
@@ -499,11 +504,14 @@ export const UI_STRINGS: Record<UiLanguage, UiStrings> = {
       allQuizzes: 'جميع الاختبارات',
       settingsTitle: 'إعدادات الاختبار',
       questionsCount: 'عدد الأسئلة في الجولة',
-      regionFilter: 'تصفية حسب القارة',
-      world: 'العالم كله',
+      regionFilter: 'نطاق الاختبار (الدول أو الجزر)',
+      world: 'كل الدول',
+      countriesSection: 'أسئلة الدول',
+      islandsSection: 'أسئلة الجزر',
+      islands: 'الجزر',
       done: 'تم',
       statsTitle: 'إحصائيات الاختبارات',
-      statsDesc: 'اختبر معلوماتك الجغرافية عبر دول العالم وجزره في الأعلام والعواصم والمساحات والسكان ورموز الاتصال.',
+      statsDesc: 'اختبر معلوماتك الجغرافية في قسم الدول أو قسم الجزر عبر الأعلام والعواصم والمساحات والسكان ورموز الاتصال.',
       close: 'إغلاق',
     },
     prefs: {
@@ -760,7 +768,8 @@ export const UI_STRINGS: Record<UiLanguage, UiStrings> = {
       score: 'Score',
       streak: 'Streak',
       promptCountryToFlag: 'Select the matching flag for',
-      promptFlagToCountry: 'Which country or territory does this flag belong to?',
+      promptFlagToCountry: 'Which country does this flag belong to?',
+      promptFlagToIsland: 'Which island does this flag belong to?',
       promptCapital: 'What is the capital city of',
       promptArea: 'Which one has a larger land area?',
       promptPopulation: 'Which one has a larger population?',
@@ -780,11 +789,14 @@ export const UI_STRINGS: Record<UiLanguage, UiStrings> = {
       allQuizzes: 'All Quizzes',
       settingsTitle: 'Quiz Settings',
       questionsCount: 'Questions per round',
-      regionFilter: 'Region filter',
-      world: 'World',
+      regionFilter: 'Quiz scope (Countries or Islands)',
+      world: 'All Countries',
+      countriesSection: 'Countries Quizzes',
+      islandsSection: 'Islands Quizzes',
+      islands: 'Islands',
       done: 'Done',
       statsTitle: 'Quiz Statistics',
-      statsDesc: 'Test your geography across 236 countries and dependent islands.',
+      statsDesc: 'Test your geography separately across 196 countries and 40 islands.',
       close: 'Close',
     },
     prefs: {

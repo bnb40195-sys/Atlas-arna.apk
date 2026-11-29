@@ -1,7 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ArrowLeft,
-  ArrowRight,
   Check,
   Compass,
   Download,
@@ -9,6 +7,7 @@ import {
   Globe2,
   Landmark,
   Languages,
+  LayoutGrid,
   Map as MapIcon,
   Palette,
   ShieldCheck,
@@ -103,7 +102,7 @@ const SOVEREIGN_COUNT = COUNTRIES_DATA.filter((c) => !c.isTerritory).length;
 const ISLANDS_COUNT = COUNTRIES_DATA.filter((c) => c.isTerritory).length;
 
 export default function App() {
-  const [view, setView] = useState<AppView>('home');
+  const [view, setView] = useState<AppView>('map');
   const [searchInitialCategory, setSearchInitialCategory] = useState<SearchCategory>('menu');
   const [searchInitialCountryIso2, setSearchInitialCountryIso2] = useState<string | null>(null);
   const [searchMountKey, setSearchMountKey] = useState(0);
@@ -152,6 +151,7 @@ export default function App() {
     root.lang = preferences.uiLanguage;
     root.dir = preferences.uiLanguage === 'ar' ? 'rtl' : 'ltr';
     root.classList.toggle('dark', theme.isDark);
+    root.style.colorScheme = theme.isDark ? 'dark' : 'light';
 
     root.style.setProperty('--ui-bg', theme.bg);
     root.style.setProperty('--ui-surface', theme.surface);
@@ -166,6 +166,10 @@ export default function App() {
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
     if (metaThemeColor) {
       metaThemeColor.setAttribute('content', theme.bg);
+    }
+    const metaColorScheme = document.querySelector('meta[name="color-scheme"]');
+    if (metaColorScheme) {
+      metaColorScheme.setAttribute('content', theme.isDark ? 'dark' : 'light');
     }
 
     try {
@@ -262,7 +266,6 @@ export default function App() {
     const uiLang = preferences.uiLanguage;
     const t = UI_STRINGS[uiLang];
     const isRtl = uiLang === 'ar';
-    const BackIcon = isRtl ? ArrowRight : ArrowLeft;
 
     const moduleCards = [
       {
@@ -330,15 +333,12 @@ export default function App() {
         style={{ backgroundColor: 'var(--ui-surface)', borderColor: 'var(--ui-border)' }}
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <div
-            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-            style={{
-              backgroundColor: 'var(--ui-accent)',
-              color: 'var(--ui-accent-contrast)',
-            }}
-          >
-            <Globe2 className="w-5 h-5" />
-          </div>
+          <img
+            src="/pwa-192x192.png"
+            alt={t.appName}
+            className="w-9 h-9 rounded-xl shrink-0 object-cover border"
+            style={{ borderColor: 'var(--ui-border)' }}
+          />
           <div className="min-w-0">
             <h1 className="text-base font-bold tracking-tight truncate">{t.appName}</h1>
           </div>
@@ -580,31 +580,44 @@ export default function App() {
         }`}
       >
         <header
-          className="lg:hidden h-14 px-2 border-b flex items-center justify-between shrink-0"
+          className="lg:hidden h-14 px-3 border-b flex items-center justify-between shrink-0"
           style={{
             backgroundColor: 'var(--ui-surface)',
             borderColor: 'var(--ui-border)',
           }}
         >
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2 min-w-0">
+            <img
+              src="/pwa-192x192.png"
+              alt={t.appName}
+              className="w-8 h-8 rounded-lg shrink-0 object-cover"
+            />
+            <h1 className="text-base font-bold tracking-tight truncate">{t.mapTitle}</h1>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => setView('home')}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full transition-opacity hover:opacity-80"
-              aria-label="Back"
+              className="min-h-[40px] px-2.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-opacity hover:opacity-85"
+              style={{
+                backgroundColor: 'var(--ui-surface-2)',
+                borderColor: 'var(--ui-border)',
+                color: 'var(--ui-text)',
+              }}
+              aria-label={t.home.sectionsTitle}
             >
-              <BackIcon className="w-5 h-5" />
+              <LayoutGrid className="w-4 h-4 shrink-0" style={{ color: 'var(--ui-accent)' }} />
+              <span>{uiLang === 'ar' ? 'الأقسام' : 'Sections'}</span>
             </button>
-            <h1 className="text-lg font-semibold tracking-tight px-1">{t.mapTitle}</h1>
+            <button
+              type="button"
+              onClick={() => setView('preferences')}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full transition-opacity hover:opacity-80"
+              aria-label={t.menu.preferences}
+            >
+              <SlidersHorizontal className="w-5 h-5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setView('preferences')}
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full transition-opacity hover:opacity-80"
-            aria-label={t.menu.preferences}
-          >
-            <SlidersHorizontal className="w-5 h-5" />
-          </button>
         </header>
 
         <div className="flex-1 min-h-0 relative">

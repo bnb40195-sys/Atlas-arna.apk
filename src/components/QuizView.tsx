@@ -5,6 +5,8 @@ import {
   Settings,
   Info,
   CheckCircle2,
+  Compass,
+  Globe2,
   XCircle,
   RotateCcw,
   Trophy,
@@ -46,7 +48,10 @@ interface QuizQuestion {
   correctIndex: number;
 }
 
-type QuizRegion = 'World' | Continent;
+type QuizRegion = 'World' | 'Islands' | Continent;
+
+const SOVEREIGN_POOL = COUNTRIES_DATA.filter((c) => !c.isTerritory);
+const ISLANDS_POOL = COUNTRIES_DATA.filter((c) => c.isTerritory);
 
 function shuffle<T>(arr: T[]): T[] {
   const copy = [...arr];
@@ -63,11 +68,14 @@ function generateQuestions(
   region: QuizRegion
 ): QuizQuestion[] {
   const pool =
-    region === 'World'
-      ? COUNTRIES_DATA
-      : COUNTRIES_DATA.filter((c) => c.continent === region);
+    region === 'Islands'
+      ? ISLANDS_POOL
+      : region === 'World'
+        ? SOVEREIGN_POOL
+        : SOVEREIGN_POOL.filter((c) => c.continent === region);
 
-  const effectivePool = pool.length >= 4 ? pool : COUNTRIES_DATA;
+  const effectivePool =
+    pool.length >= 4 ? pool : region === 'Islands' ? ISLANDS_POOL : SOVEREIGN_POOL;
   const selectedTargets = shuffle(effectivePool).slice(0, Math.min(count, effectivePool.length));
 
   return selectedTargets.map((target) => {
@@ -90,11 +98,21 @@ function generateQuestions(
     let distractors: CountryRecord[] = [];
     if (mode === 'calling_codes') {
       const usedCodes = new Set([target.callingCode]);
-      for (const candidate of shuffle(COUNTRIES_DATA)) {
+      for (const candidate of shuffle(effectivePool)) {
         if (!usedCodes.has(candidate.callingCode)) {
           usedCodes.add(candidate.callingCode);
           distractors.push(candidate);
           if (distractors.length === 3) break;
+        }
+      }
+      if (distractors.length < 3) {
+        const fallbackPool = region === 'Islands' ? ISLANDS_POOL : SOVEREIGN_POOL;
+        for (const candidate of shuffle(fallbackPool)) {
+          if (!usedCodes.has(candidate.callingCode)) {
+            usedCodes.add(candidate.callingCode);
+            distractors.push(candidate);
+            if (distractors.length === 3) break;
+          }
         }
       }
     } else if (mode === 'country_to_capital') {
@@ -214,12 +232,15 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
   const currentQuestion = activeMode && !finished ? questions[currentIdx] : null;
   const activeModeLabel = QUIZ_MODES.find((m) => m.id === activeMode)?.label || t.quiz.title;
+  const isIslandsMode = region === 'Islands';
   const regionDisplay =
-    region === 'World'
-      ? t.quiz.world
-      : uiLang === 'ar'
-        ? CONTINENT_AR[region]
-        : region;
+    region === 'Islands'
+      ? t.quiz.islands
+      : region === 'World'
+        ? t.quiz.world
+        : uiLang === 'ar'
+          ? CONTINENT_AR[region]
+          : region;
 
   return (
     <div
@@ -268,31 +289,110 @@ export const QuizView: React.FC<QuizViewProps> = ({
       </header>
 
       {!activeMode && (
-        <div className="flex-1 overflow-y-auto divide-y" style={{ borderColor: 'var(--ui-border)' }}>
-          {QUIZ_MODES.map((item) => {
-            const stat = quizStats.bestScores[item.id];
-            return (
+        <div className="flex-1 overflow-y-auto">
+          {/* Dedicated Countries vs Islands Section Switcher */}
+          <div
+            className="p-3 border-b space-y-2.5"
+            style={{ backgroundColor: 'var(--ui-surface)', borderColor: 'var(--ui-border)' }}
+          >
+            <div className="grid grid-cols-2 gap-2">
               <button
-                key={item.id}
                 type="button"
-                onClick={() => startQuiz(item.id)}
-                className="w-full min-h-[68px] px-4 py-3 flex items-center justify-between gap-4 text-start transition-colors"
-                style={{ borderColor: 'var(--ui-border)' }}
+                onClick={() => {
+                  if (region === 'Islands') setRegion('World');
+                }}
+                className="p-3 rounded-xl border text-start transition-colors flex items-center gap-2.5"
+                style={{
+                  backgroundColor: !isIslandsMode ? 'var(--ui-accent)' : 'var(--ui-surface-2)',
+                  borderColor: !isIslandsMode ? 'var(--ui-accent)' : 'var(--ui-border)',
+                  color: !isIslandsMode ? 'var(--ui-accent-contrast)' : 'var(--ui-text)',
+                }}
               >
-                <div className="flex items-center gap-4 min-w-0">
-                  <div className="shrink-0 flex items-center justify-center w-11 h-11">
-                    {item.renderIcon()}
+                <Globe2 className="w-5 h-5 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold truncate">{t.quiz.countriesSection}</div>
+                  <div className="text-[11px] opacity-80 font-mono tabular-nums">
+                    {SOVEREIGN_POOL.length}
                   </div>
-                  <span className="text-base font-medium truncate">{item.label}</span>
                 </div>
-                {stat && stat.gamesPlayed > 0 && (
-                  <span className="text-xs font-mono tabular-nums shrink-0" style={{ color: 'var(--ui-muted)' }}>
-                    {t.quiz.best} {stat.bestPct}%
-                  </span>
-                )}
               </button>
-            );
-          })}
+
+              <button
+                type="button"
+                onClick={() => setRegion('Islands')}
+                className="p-3 rounded-xl border text-start transition-colors flex items-center gap-2.5"
+                style={{
+                  backgroundColor: isIslandsMode ? 'var(--ui-accent)' : 'var(--ui-surface-2)',
+                  borderColor: isIslandsMode ? 'var(--ui-accent)' : 'var(--ui-border)',
+                  color: isIslandsMode ? 'var(--ui-accent-contrast)' : 'var(--ui-text)',
+                }}
+              >
+                <Compass className="w-5 h-5 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold truncate">{t.quiz.islandsSection}</div>
+                  <div className="text-[11px] opacity-80 font-mono tabular-nums">
+                    {ISLANDS_POOL.length}
+                  </div>
+                </div>
+              </button>
+            </div>
+
+            {!isIslandsMode && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                {(['World', 'Asia', 'Europe', 'Africa', 'North America', 'South America', 'Oceania'] as QuizRegion[]).map(
+                  (reg) => {
+                    const active = region === reg;
+                    return (
+                      <button
+                        key={reg}
+                        type="button"
+                        onClick={() => setRegion(reg)}
+                        className="px-2.5 py-1.5 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 transition-colors"
+                        style={{
+                          backgroundColor: active ? 'var(--ui-accent)' : 'var(--ui-surface-2)',
+                          borderColor: active ? 'var(--ui-accent)' : 'var(--ui-border)',
+                          color: active ? 'var(--ui-accent-contrast)' : 'var(--ui-text)',
+                        }}
+                      >
+                        {reg === 'World'
+                          ? t.quiz.world
+                          : uiLang === 'ar'
+                            ? CONTINENT_AR[reg as Continent]
+                            : reg}
+                      </button>
+                    );
+                  }
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="divide-y" style={{ borderColor: 'var(--ui-border)' }}>
+            {QUIZ_MODES.map((item) => {
+              const stat = quizStats.bestScores[item.id];
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => startQuiz(item.id)}
+                  className="w-full min-h-[68px] px-4 py-3 flex items-center justify-between gap-4 text-start transition-colors"
+                  style={{ borderColor: 'var(--ui-border)' }}
+                >
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className="shrink-0 flex items-center justify-center w-11 h-11">
+                      {item.renderIcon()}
+                    </div>
+                    <span className="text-base font-medium truncate">{item.label}</span>
+                  </div>
+                  {stat && stat.gamesPlayed > 0 && (
+                    <span className="text-xs font-mono tabular-nums shrink-0" style={{ color: 'var(--ui-muted)' }}>
+                      {t.quiz.best} {stat.bestPct}%
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -340,7 +440,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
             {currentQuestion.mode === 'flag_to_country' && (
               <div className="space-y-3">
                 <p className="text-sm" style={{ color: 'var(--ui-muted)' }}>
-                  {t.quiz.promptFlagToCountry}
+                  {isIslandsMode ? t.quiz.promptFlagToIsland : t.quiz.promptFlagToCountry}
                 </p>
                 <div
                   className="py-4 px-6 border rounded-xl inline-flex items-center justify-center"
@@ -707,7 +807,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {(
-                  ['World', 'Asia', 'Europe', 'Africa', 'North America', 'South America', 'Oceania'] as QuizRegion[]
+                  ['World', 'Islands', 'Asia', 'Europe', 'Africa', 'North America', 'South America', 'Oceania'] as QuizRegion[]
                 ).map((reg) => (
                   <button
                     key={reg}
@@ -720,11 +820,13 @@ export const QuizView: React.FC<QuizViewProps> = ({
                       color: region === reg ? 'var(--ui-accent-contrast)' : 'var(--ui-text)',
                     }}
                   >
-                    {reg === 'World'
-                      ? t.quiz.world
-                      : uiLang === 'ar'
-                        ? CONTINENT_AR[reg]
-                        : reg}
+                    {reg === 'Islands'
+                      ? `${t.quiz.islands} (${ISLANDS_POOL.length})`
+                      : reg === 'World'
+                        ? `${t.quiz.world} (${SOVEREIGN_POOL.length})`
+                        : uiLang === 'ar'
+                          ? CONTINENT_AR[reg as Continent]
+                          : reg}
                   </button>
                 ))}
               </div>
