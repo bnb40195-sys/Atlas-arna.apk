@@ -15,8 +15,8 @@
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#0b1220" />
-    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0b1120" />
+    <meta name="color-scheme" content="dark" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -27,12 +27,42 @@
       html, body, #root {
         margin: 0;
         height: 100%;
-        background-color: #0b1220;
+        background-color: #0b1120;
         color: #f1f5f9;
       }
     </style>
+    <script>
+      (function () {
+        if (location.hostname === 'appassets.androidplatform.net') {
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function (regs) {
+              for (var i = 0; i < regs.length; i++) {
+                regs[i].unregister();
+              }
+            });
+          }
+          if ('caches' in window) {
+            caches.keys().then(function (keys) {
+              for (var i = 0; i < keys.length; i++) {
+                caches.delete(keys[i]);
+              }
+            });
+          }
+        }
+        window.addEventListener('error', function (e) {
+          var root = document.getElementById('root');
+          if (root && root.childElementCount === 0) {
+            root.innerHTML =
+              '<div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#0b1120;color:#f1f5f9;font-family:sans-serif;text-align:center;padding:24px">' +
+              '<div style="font-size:15px;font-weight:700">تعذر تشغيل الأطلس، أعد المحاولة</div>' +
+              '<button onclick="location.reload()" style="background:#14b8a6;color:#020617;border:0;border-radius:12px;padding:10px 20px;font-weight:700">إعادة التحميل</button>' +
+              '</div>';
+          }
+        });
+      })();
+    </script>
   </head>
-  <body class="antialiased" style="background-color:#0b1220;">
+  <body class="antialiased" style="background-color:#0b1120;">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

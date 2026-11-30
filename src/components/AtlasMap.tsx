@@ -1,8 +1,8 @@
-import React, { useMemo, useRef, useState, useEffect, useCallback } from 'react';
+import React, { useMemo, useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react';
 import { geoMercator, geoPath, geoGraticule10 } from 'd3-geo';
 import { feature } from 'topojson-client';
 import type { Topology, GeometryCollection } from 'topojson-specification';
-import worldAtlas from 'world-atlas/countries-50m.json';
+import worldAtlas from 'world-atlas/countries-110m.json';
 import {
   Plus,
   Minus,
@@ -22,6 +22,7 @@ import {
   BookOpen,
   Trophy,
 } from 'lucide-react';
+import type { LanguageCode } from '../types/atlas';
 import {
   ArchaeologicalSiteRecord,
   AtlasPreferences,
@@ -229,6 +230,97 @@ const FEATURE_COLORS: Record<GeoFeatureCategory, string> = {
   forest: '#10b981',
 };
 
+interface CompiledCountryItem {
+  key: string;
+  paddedId: string;
+  matchedCountry: CountryRecord | null;
+  fallbackName: string;
+  d: string;
+}
+
+interface CountriesLayerProps {
+  compiledCountries: CompiledCountryItem[];
+  graticulePath: string;
+  palette: ResolvedMapPalette;
+  zoom: number;
+  selectedIsoNumeric: string | null;
+  hoveredCountryId: string | null;
+  mapLanguage: LanguageCode;
+  isTouchRef: React.MutableRefObject<boolean>;
+  dragMovedRef: React.MutableRefObject<boolean>;
+  onHover: (id: string, name: string, clientX: number, clientY: number) => void;
+  onMoveHover: (name: string, clientX: number, clientY: number) => void;
+  onSelectCountry: (country: CountryRecord) => void;
+}
+
+const CountriesLayer = React.memo<CountriesLayerProps>(
+  ({
+    compiledCountries,
+    graticulePath,
+    palette,
+    zoom,
+    selectedIsoNumeric,
+    hoveredCountryId,
+    mapLanguage,
+    isTouchRef,
+    dragMovedRef,
+    onHover,
+    onMoveHover,
+    onSelectCountry,
+  }) => {
+    const baseStroke = Math.max(0.4, 0.85 / Math.sqrt(zoom)) / zoom;
+    const selectedStroke = 1.5 / zoom;
+
+    return (
+      <>
+        <path d={graticulePath} fill="none" stroke={palette.graticule} strokeWidth={0.75 / zoom} />
+        {compiledCountries.map((item) => {
+          const { key, paddedId, matchedCountry, fallbackName, d } = item;
+          const isSelected =
+            selectedIsoNumeric !== null &&
+            matchedCountry !== null &&
+            selectedIsoNumeric === matchedCountry.isoNumeric;
+          const isHovered = hoveredCountryId === paddedId;
+
+          const fill = isSelected
+            ? palette.selected
+            : isHovered
+              ? palette.landHover
+              : matchedCountry
+                ? palette.landKnown
+                : palette.land;
+
+          const displayName = matchedCountry?.names[mapLanguage] || fallbackName;
+
+          return (
+            <path
+              key={key}
+              d={d}
+              fill={fill}
+              stroke={palette.border}
+              strokeWidth={isSelected ? selectedStroke : baseStroke}
+              onMouseEnter={(ev) => {
+                if (isTouchRef.current || !displayName) return;
+                onHover(paddedId, displayName, ev.clientX, ev.clientY);
+              }}
+              onMouseMove={(ev) => {
+                if (isTouchRef.current || !displayName) return;
+                onMoveHover(displayName, ev.clientX, ev.clientY);
+              }}
+              onClick={() => {
+                if (dragMovedRef.current) return;
+                if (matchedCountry) {
+                  onSelectCountry(matchedCountry);
+                }
+              }}
+            />
+          );
+        })}
+      </>
+    );
+  }
+);
+
 export const AtlasMap: React.FC<AtlasMapProps> = ({
   preferences,
   mapTarget,
@@ -240,16 +332,39 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
   onOpenWiki,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const svgStageRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 960, height: 640 });
   const [zoom, setZoom] = useState(1.2);
   const [pan, setPan] = useState({ x: 0, y: 20 });
   const [isDragging, setIsDragging] = useState(false);
+  const isDraggingRef = useRef(false);
+  const isTouchRef = useRef(false);
   const dragStartRef = useRef<{ x: number; y: number; panX: number; panY: number; moved: boolean }>({
     x: 0,
     y: 0,
     panX: 0,
     panY: 0,
     moved: false,
+  });
+  const dragMovedRef = useRef(false);
+  const gestureRef = useRef<{
+    active: boolean;
+    tx: number;
+    ty: number;
+    scale: number;
+    nextPanX: number;
+    nextPanY: number;
+    nextZoom: number;
+    rafId: number | null;
+  }>({
+    active: false,
+    tx: 0,
+    ty: 0,
+    scale: 1,
+    nextPanX: 0,
+    nextPanY: 20,
+    nextZoom: 1.2,
+    rafId: null,
   });
 
   const [hoveredCountryId, setHoveredCountryId] = useState<string | null>(null);
@@ -279,13 +394,23 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
     midY: number;
   } | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (svgStageRef.current && !gestureRef.current.active) {
+      svgStageRef.current.style.transform = '';
+    }
+  }, [pan, zoom]);
+
+  useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const measure = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        setSize({ width: rect.width, height: rect.height });
+        setSize((prev) =>
+          Math.abs(prev.width - rect.width) > 0.5 || Math.abs(prev.height - rect.height) > 0.5
+            ? { width: rect.width, height: rect.height }
+            : prev
+        );
       }
     };
     measure();
@@ -293,7 +418,11 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
       for (const entry of entries) {
         const { width, height } = entry.contentRect;
         if (width > 0 && height > 0) {
-          setSize({ width, height });
+          setSize((prev) =>
+            Math.abs(prev.width - width) > 0.5 || Math.abs(prev.height - height) > 0.5
+              ? { width, height }
+              : prev
+          );
         }
       }
     });
@@ -483,6 +612,37 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
     }
   }, [mapTarget, flyToCoordinates, countryByIso2, countryByNumeric]);
 
+  const scheduleStageTransform = useCallback(() => {
+    const g = gestureRef.current;
+    if (g.rafId !== null) return;
+    g.rafId = requestAnimationFrame(() => {
+      g.rafId = null;
+      if (svgStageRef.current && g.active) {
+        svgStageRef.current.style.transform = `translate3d(${g.tx}px, ${g.ty}px, 0px) scale(${g.scale})`;
+      }
+    });
+  }, []);
+
+  const commitGesture = useCallback(() => {
+    const g = gestureRef.current;
+    if (g.rafId !== null) {
+      cancelAnimationFrame(g.rafId);
+      g.rafId = null;
+    }
+    if (!g.active) return;
+    g.active = false;
+    setZoom(g.nextZoom);
+    setPan({ x: g.nextPanX, y: g.nextPanY });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (gestureRef.current.rafId !== null) {
+        cancelAnimationFrame(gestureRef.current.rafId);
+      }
+    };
+  }, []);
+
   const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
     e.preventDefault();
     const rect = e.currentTarget.getBoundingClientRect();
@@ -506,6 +666,7 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    isTouchRef.current = e.pointerType === 'touch';
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -515,6 +676,14 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (activePointersRef.current.size === 2) {
+      const baseZoom = gestureRef.current.active ? gestureRef.current.nextZoom : zoom;
+      const basePanX = gestureRef.current.active ? gestureRef.current.nextPanX : pan.x;
+      const basePanY = gestureRef.current.active ? gestureRef.current.nextPanY : pan.y;
+      if (gestureRef.current.active) {
+        commitGesture();
+        if (svgStageRef.current) svgStageRef.current.style.transform = '';
+      }
+
       const pts = Array.from(activePointersRef.current.values());
       const dx = pts[1].x - pts[0].x;
       const dy = pts[1].y - pts[0].y;
@@ -524,20 +693,23 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
       const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
       pinchStartRef.current = {
         dist: Math.max(1, dist),
-        zoom,
-        panX: pan.x,
-        panY: pan.y,
+        zoom: baseZoom,
+        panX: basePanX,
+        panY: basePanY,
         midX,
         midY,
       };
       dragStartRef.current.moved = true;
+      dragMovedRef.current = true;
+      isDraggingRef.current = false;
       setIsDragging(false);
       return;
     }
 
     if (activePointersRef.current.size === 1) {
       pinchStartRef.current = null;
-      setIsDragging(true);
+      isDraggingRef.current = true;
+      dragMovedRef.current = false;
       dragStartRef.current = {
         x: e.clientX,
         y: e.clientY,
@@ -545,10 +717,14 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
         panY: pan.y,
         moved: false,
       };
+      gestureRef.current.nextPanX = pan.x;
+      gestureRef.current.nextPanY = pan.y;
+      gestureRef.current.nextZoom = zoom;
     }
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    isTouchRef.current = e.pointerType === 'touch';
     if (activePointersRef.current.has(e.pointerId)) {
       activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     }
@@ -563,29 +739,42 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
 
       const nextZoom = Math.min(24, Math.max(0.85, start.zoom * (dist / start.dist)));
       const ratio = nextZoom / start.zoom;
+      const tx = midX - start.midX * ratio;
+      const ty = midY - start.midY * ratio;
       const startCx = size.width / 2 + start.panX;
       const startCy = size.height / 2 + start.panY;
-      const nextCx = midX - (start.midX - startCx) * ratio;
-      const nextCy = midY - (start.midY - startCy) * ratio;
+      const nextCx = tx + startCx * ratio;
+      const nextCy = ty + startCy * ratio;
 
-      setZoom(nextZoom);
-      setPan({
-        x: nextCx - size.width / 2,
-        y: nextCy - size.height / 2,
-      });
+      gestureRef.current.active = true;
+      gestureRef.current.tx = tx;
+      gestureRef.current.ty = ty;
+      gestureRef.current.scale = ratio;
+      gestureRef.current.nextZoom = nextZoom;
+      gestureRef.current.nextPanX = nextCx - size.width / 2;
+      gestureRef.current.nextPanY = nextCy - size.height / 2;
+      scheduleStageTransform();
       return;
     }
 
-    if (isDragging && activePointersRef.current.size <= 1) {
+    if (isDraggingRef.current && activePointersRef.current.size <= 1) {
       const dx = e.clientX - dragStartRef.current.x;
       const dy = e.clientY - dragStartRef.current.y;
-      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+      if (!dragStartRef.current.moved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
         dragStartRef.current.moved = true;
+        dragMovedRef.current = true;
+        setIsDragging(true);
       }
-      setPan({
-        x: dragStartRef.current.panX + dx,
-        y: dragStartRef.current.panY + dy,
-      });
+      if (dragStartRef.current.moved) {
+        gestureRef.current.active = true;
+        gestureRef.current.tx = dx;
+        gestureRef.current.ty = dy;
+        gestureRef.current.scale = 1;
+        gestureRef.current.nextZoom = zoom;
+        gestureRef.current.nextPanX = dragStartRef.current.panX + dx;
+        gestureRef.current.nextPanY = dragStartRef.current.panY + dy;
+        scheduleStageTransform();
+      }
     }
   };
 
@@ -595,17 +784,28 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
       pinchStartRef.current = null;
     }
     if (activePointersRef.current.size === 1) {
+      const nextPanX = gestureRef.current.active ? gestureRef.current.nextPanX : pan.x;
+      const nextPanY = gestureRef.current.active ? gestureRef.current.nextPanY : pan.y;
+      if (gestureRef.current.active) {
+        commitGesture();
+        if (svgStageRef.current) svgStageRef.current.style.transform = '';
+      }
       const remaining = Array.from(activePointersRef.current.values())[0];
       dragStartRef.current = {
         x: remaining.x,
         y: remaining.y,
-        panX: pan.x,
-        panY: pan.y,
+        panX: nextPanX,
+        panY: nextPanY,
         moved: true,
       };
-      setIsDragging(true);
+      dragMovedRef.current = true;
+      isDraggingRef.current = true;
     } else {
+      isDraggingRef.current = false;
       setIsDragging(false);
+      if (gestureRef.current.active) {
+        commitGesture();
+      }
     }
   };
 
@@ -803,6 +1003,45 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
     return ARCHAEOLOGICAL_SITES;
   }, [preferences.mapLayers.heritage]);
 
+  const visibleCountryLabels = useMemo(() => {
+    return COUNTRIES_DATA.filter(
+      (c) =>
+        (!c.isTerritory && c.areaKm2 >= 25000 && (zoom >= 2.2 || c.areaKm2 > 750_000)) ||
+        (zoom >= 4.2 && !c.isTerritory)
+    );
+  }, [zoom]);
+
+  const handleCountryHover = useCallback((id: string, name: string, clientX: number, clientY: number) => {
+    setHoveredCountryId(id);
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (rect) {
+      setHoveredInfo({
+        name,
+        x: clientX - rect.left,
+        y: clientY - rect.top,
+      });
+    }
+  }, []);
+
+  const handleCountryMoveHover = useCallback((name: string, clientX: number, clientY: number) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (rect) {
+      setHoveredInfo({
+        name,
+        x: clientX - rect.left,
+        y: clientY - rect.top,
+      });
+    }
+  }, []);
+
+  const handleCountrySelect = useCallback((country: CountryRecord) => {
+    setSelectedCountry(country);
+    setSelectedCity(null);
+    setSelectedState(null);
+    setSelectedFeature(null);
+    setSelectedSite(null);
+  }, []);
+
   const inspectorCountry = selectedCountry;
   const inspectorHeritage = useMemo(
     () => (inspectorCountry ? getCountryHeritage(inspectorCountry) : null),
@@ -874,93 +1113,54 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
       className="relative w-full h-full overflow-hidden select-none"
       style={{ backgroundColor: palette.ocean }}
     >
-      <svg
-        width={size.width}
-        height={size.height}
-        className={`block w-full h-full touch-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
-        style={{ touchAction: 'none' }}
-        onWheel={handleWheel}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        onPointerLeave={(e) => {
-          activePointersRef.current.delete(e.pointerId);
-          pinchStartRef.current = null;
-          setIsDragging(false);
-          setHoveredCountryId(null);
-          setHoveredInfo(null);
-        }}
-        role="img"
-        aria-label={t.mapTitle}
+      <div
+        ref={svgStageRef}
+        className="w-full h-full"
+        style={{ transformOrigin: '0 0', willChange: 'transform' }}
       >
-        {/* GPU-transformed Graticule & Country Polygons (50m resolution, precomputed per viewport size) */}
-        <g
-          transform={`translate(${size.width / 2 + pan.x}, ${size.height / 2 + pan.y}) scale(${zoom}) translate(${-size.width / 2}, ${-size.height / 2})`}
+        <svg
+          width={size.width}
+          height={size.height}
+          className={`block w-full h-full touch-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+          style={{ touchAction: 'none' }}
+          onWheel={handleWheel}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onPointerLeave={(e) => {
+            activePointersRef.current.delete(e.pointerId);
+            pinchStartRef.current = null;
+            isDraggingRef.current = false;
+            setIsDragging(false);
+            if (gestureRef.current.active) {
+              commitGesture();
+            }
+            setHoveredCountryId(null);
+            setHoveredInfo(null);
+          }}
+          role="img"
+          aria-label={t.mapTitle}
         >
-          <path d={graticulePath} fill="none" stroke={palette.graticule} strokeWidth={0.75 / zoom} />
-
-          {compiledCountries.map((item) => {
-            const { key, paddedId, matchedCountry, fallbackName, d } = item;
-            const isSelected =
-              selectedCountry &&
-              matchedCountry &&
-              selectedCountry.isoNumeric === matchedCountry.isoNumeric;
-            const isHovered = hoveredCountryId === paddedId;
-
-            const fill = isSelected
-              ? palette.selected
-              : isHovered
-                ? palette.landHover
-                : matchedCountry
-                  ? palette.landKnown
-                  : palette.land;
-
-            const displayName =
-              matchedCountry?.names[preferences.mapLanguage] || fallbackName;
-
-            return (
-              <path
-                key={key}
-                d={d}
-                fill={fill}
-                stroke={palette.border}
-                strokeWidth={(isSelected ? 1.5 : Math.max(0.4, 0.85 / Math.sqrt(zoom))) / zoom}
-                onMouseEnter={(ev) => {
-                  setHoveredCountryId(paddedId);
-                  const rect = containerRef.current?.getBoundingClientRect();
-                  if (rect && displayName) {
-                    setHoveredInfo({
-                      name: displayName,
-                      x: ev.clientX - rect.left,
-                      y: ev.clientY - rect.top,
-                    });
-                  }
-                }}
-                onMouseMove={(ev) => {
-                  const rect = containerRef.current?.getBoundingClientRect();
-                  if (rect && displayName) {
-                    setHoveredInfo({
-                      name: displayName,
-                      x: ev.clientX - rect.left,
-                      y: ev.clientY - rect.top,
-                    });
-                  }
-                }}
-                onClick={() => {
-                  if (dragStartRef.current.moved) return;
-                  if (matchedCountry) {
-                    setSelectedCountry(matchedCountry);
-                    setSelectedCity(null);
-                    setSelectedState(null);
-                    setSelectedFeature(null);
-                    setSelectedSite(null);
-                  }
-                }}
-              />
-            );
-          })}
-        </g>
+          {/* GPU-transformed Graticule & Memoized Country Polygons */}
+          <g
+            transform={`translate(${size.width / 2 + pan.x}, ${size.height / 2 + pan.y}) scale(${zoom}) translate(${-size.width / 2}, ${-size.height / 2})`}
+          >
+            <CountriesLayer
+              compiledCountries={compiledCountries}
+              graticulePath={graticulePath}
+              palette={palette}
+              zoom={zoom}
+              selectedIsoNumeric={selectedCountry?.isoNumeric ?? null}
+              hoveredCountryId={hoveredCountryId}
+              mapLanguage={preferences.mapLanguage}
+              isTouchRef={isTouchRef}
+              dragMovedRef={dragMovedRef}
+              onHover={handleCountryHover}
+              onMoveHover={handleCountryMoveHover}
+              onSelectCountry={handleCountrySelect}
+            />
+          </g>
 
         {/* Oceans, Seas, Straits, Passages, Deserts & Forests */}
         <g>
@@ -1120,11 +1320,7 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
 
         {/* Country Name Labels */}
         <g pointerEvents="none">
-          {COUNTRIES_DATA.filter(
-            (c) =>
-              (!c.isTerritory && c.areaKm2 >= 25000 && (zoom >= 2.2 || c.areaKm2 > 750_000)) ||
-              (zoom >= 4.2 && !c.isTerritory)
-          ).map((country) => {
+          {visibleCountryLabels.map((country) => {
             const pt = projection([country.lng, country.lat]);
             if (!pt) return null;
             const [x, y] = pt;
@@ -1277,7 +1473,8 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
             </g>
           );
         })()}
-      </svg>
+        </svg>
+      </div>
 
       {/* Top Quick Search Bar */}
       <div

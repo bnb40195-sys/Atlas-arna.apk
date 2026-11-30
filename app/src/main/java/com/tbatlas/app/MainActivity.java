@@ -3,11 +3,14 @@ package com.tbatlas.app;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.res.AssetManager;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.GeolocationPermissions;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
@@ -17,7 +20,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.view.View;
+import android.widget.FrameLayout;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -37,14 +40,23 @@ public class MainActivity extends Activity {
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        setTheme(R.style.AppTheme);
         super.onCreate(savedInstanceState);
 
         getWindow().setBackgroundDrawable(new ColorDrawable(DARK_BG_COLOR));
         getWindow().getDecorView().setBackgroundColor(DARK_BG_COLOR);
 
+        FrameLayout rootContainer = new FrameLayout(this);
+        rootContainer.setBackgroundColor(DARK_BG_COLOR);
+        rootContainer.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
         webView = new WebView(this);
         webView.setBackgroundColor(DARK_BG_COLOR);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        webView.clearCache(true);
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -52,12 +64,13 @@ public class MainActivity extends Activity {
         settings.setDatabaseEnabled(true);
         settings.setGeolocationEnabled(true);
         settings.setUseWideViewPort(true);
+        settings.setLoadWithOverviewMode(true);
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setMediaPlaybackRequiresUserGesture(false);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -91,6 +104,7 @@ public class MainActivity extends Activity {
                         Map<String, String> corsHeaders = new HashMap<>();
                         corsHeaders.put("Access-Control-Allow-Origin", "*");
                         corsHeaders.put("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+                        corsHeaders.put("Cache-Control", "no-store");
                         return new WebResourceResponse(
                                 "text/plain",
                                 "UTF-8",
@@ -119,6 +133,16 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                view.setBackgroundColor(DARK_BG_COLOR);
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                view.setBackgroundColor(DARK_BG_COLOR);
+            }
+
+            @Override
             public void onReceivedError(
                     WebView view,
                     WebResourceRequest request,
@@ -139,7 +163,12 @@ public class MainActivity extends Activity {
             }
         });
 
-        setContentView(webView);
+        rootContainer.addView(webView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+        setContentView(rootContainer);
+
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
@@ -180,12 +209,20 @@ public class MainActivity extends Activity {
         }
 
         if (stream == null) {
-            return null;
+            return new WebResourceResponse(
+                    "text/plain",
+                    "UTF-8",
+                    404,
+                    "Not Found",
+                    null,
+                    new ByteArrayInputStream(new byte[0])
+            );
         }
 
         Map<String, String> headers = new HashMap<>();
         headers.put("Access-Control-Allow-Origin", "*");
         headers.put("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+        headers.put("Cache-Control", "no-store, no-cache, must-revalidate");
 
         return new WebResourceResponse(
                 guessMimeType(resolvedPath),

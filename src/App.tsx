@@ -46,7 +46,7 @@ import {
   TRANSCONTINENTAL_COUNTRIES,
 } from './data/countryBordersAndFifa';
 
-const AtlasMap = lazy(() => import('./components/AtlasMap').then((m) => ({ default: m.AtlasMap })));
+import { AtlasMap } from './components/AtlasMap';
 const SearchExploreView = lazy(() =>
   import('./components/SearchExploreView').then((m) => ({ default: m.SearchExploreView }))
 );
@@ -708,20 +708,18 @@ export default function App() {
         </header>
 
         <div className="flex-1 min-h-0 relative">
-          <Suspense fallback={panelLoader}>
-            <AtlasMap
-              preferences={preferences}
-              mapTarget={mapTarget}
-              onClearTarget={() => setMapTarget(null)}
-              onUpdateTheme={(theme: MapTheme) => updatePreferences({ mapTheme: theme })}
-              onUpdateCustomColors={(colors: CustomMapColors) =>
-                updatePreferences({ mapTheme: 'custom', customMapColors: colors })
-              }
-              onUpdateLayers={(layers: MapLayerVisibility) => updatePreferences({ mapLayers: layers })}
-              onSelectTarget={(target: MapTarget) => setMapTarget(target)}
-              onOpenWiki={(iso2) => openCountryEncyclopedia(iso2)}
-            />
-          </Suspense>
+          <AtlasMap
+            preferences={preferences}
+            mapTarget={mapTarget}
+            onClearTarget={() => setMapTarget(null)}
+            onUpdateTheme={(theme: MapTheme) => updatePreferences({ mapTheme: theme })}
+            onUpdateCustomColors={(colors: CustomMapColors) =>
+              updatePreferences({ mapTheme: 'custom', customMapColors: colors })
+            }
+            onUpdateLayers={(layers: MapLayerVisibility) => updatePreferences({ mapLayers: layers })}
+            onSelectTarget={(target: MapTarget) => setMapTarget(target)}
+            onOpenWiki={(iso2) => openCountryEncyclopedia(iso2)}
+          />
         </div>
       </main>
 
