@@ -4,11 +4,14 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.res.AssetManager;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.webkit.GeolocationPermissions;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -19,6 +22,7 @@ import android.view.View;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -27,6 +31,7 @@ public class MainActivity extends Activity {
 
     private static final String APP_HOST = "appassets.androidplatform.net";
     private static final String START_URL = "https://" + APP_HOST + "/index.html";
+    private static final int DARK_BG_COLOR = Color.parseColor("#0B1120");
     private WebView webView;
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -34,8 +39,11 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        getWindow().setBackgroundDrawable(new ColorDrawable(DARK_BG_COLOR));
+        getWindow().getDecorView().setBackgroundColor(DARK_BG_COLOR);
+
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.parseColor("#0B1120"));
+        webView.setBackgroundColor(DARK_BG_COLOR);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
 
         WebSettings settings = webView.getSettings();
@@ -79,6 +87,19 @@ public class MainActivity extends Activity {
             ) {
                 Uri uri = request.getUrl();
                 if (uri != null && APP_HOST.equalsIgnoreCase(uri.getHost())) {
+                    if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
+                        Map<String, String> corsHeaders = new HashMap<>();
+                        corsHeaders.put("Access-Control-Allow-Origin", "*");
+                        corsHeaders.put("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+                        return new WebResourceResponse(
+                                "text/plain",
+                                "UTF-8",
+                                204,
+                                "No Content",
+                                corsHeaders,
+                                new ByteArrayInputStream(new byte[0])
+                        );
+                    }
                     return serveFromAssets(uri.getPath());
                 }
                 return new WebResourceResponse(
@@ -96,6 +117,26 @@ public class MainActivity extends Activity {
                 Uri uri = request.getUrl();
                 return uri == null || !APP_HOST.equalsIgnoreCase(uri.getHost());
             }
+
+            @Override
+            public void onReceivedError(
+                    WebView view,
+                    WebResourceRequest request,
+                    WebResourceError error
+            ) {
+                if (request != null && request.isForMainFrame()) {
+                    loadDarkFallback(view);
+                }
+            }
+
+            @SuppressLint("NewApi")
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (view != null) {
+                    view.loadUrl(START_URL);
+                }
+                return true;
+            }
         });
 
         setContentView(webView);
@@ -104,6 +145,24 @@ public class MainActivity extends Activity {
         } else {
             webView.loadUrl(START_URL);
         }
+    }
+
+    private void loadDarkFallback(WebView view) {
+        String html = "<!doctype html><html dir=\"rtl\" lang=\"ar\"><head><meta charset=\"utf-8\">"
+                + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                + "<style>html,body{margin:0;height:100%;background:#0b1120;color:#f1f5f9;"
+                + "display:flex;align-items:center;justify-content:center;font-family:sans-serif;}"
+                + "button{background:#14b8a6;color:#020617;border:0;border-radius:12px;"
+                + "padding:12px 24px;font-size:15px;font-weight:700;}</style></head>"
+                + "<body><button onclick=\"location.replace('" + START_URL + "')\">إعادة فتح الأطلس</button>"
+                + "</body></html>";
+        view.loadDataWithBaseURL(
+                START_URL,
+                html,
+                "text/html",
+                StandardCharsets.UTF_8.name(),
+                null
+        );
     }
 
     private WebResourceResponse serveFromAssets(String rawPath) {
@@ -126,6 +185,7 @@ public class MainActivity extends Activity {
 
         Map<String, String> headers = new HashMap<>();
         headers.put("Access-Control-Allow-Origin", "*");
+        headers.put("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
 
         return new WebResourceResponse(
                 guessMimeType(resolvedPath),
