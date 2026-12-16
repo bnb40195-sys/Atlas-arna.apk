@@ -1,5 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import atlasEntryHero from '../assets/images/atlas_entry_hero_1797182785900.jpg';
+import heritageAqsa from '../assets/images/heritage_aqsa_jerusalem_1797182783835.jpg';
+import heritageBabylon from '../assets/images/heritage_babylon_ziggurat_1797182787090.jpg';
+import heritageAlhambra from '../assets/images/heritage_islamic_alhambra_1797182784981.jpg';
+import heritagePetra from '../assets/images/heritage_petra_hegra_1797182785056.jpg';
+import heritageGiza from '../assets/images/heritage_pyramids_giza_1797182784734.jpg';
 import { OFFICIAL_MEDIA_REGISTRY, OfficialMediaEntry } from '../data/officialMediaRegistry';
 import type { UiLanguage } from '../types/atlas';
 
@@ -24,28 +29,170 @@ interface HeritageMediaBannerProps {
   uiLang?: UiLanguage;
 }
 
-export function resolveOfficialMedia(
+export function resolveOfficialMediaKey(
   siteId: string,
   countryIso2?: string
-): OfficialMediaEntry | undefined {
+): string | undefined {
   if (OFFICIAL_MEDIA_REGISTRY[siteId]) {
-    return OFFICIAL_MEDIA_REGISTRY[siteId];
+    return siteId;
   }
   if (countryIso2) {
     const historyKey = `history-${countryIso2}`;
     if (OFFICIAL_MEDIA_REGISTRY[historyKey]) {
-      return OFFICIAL_MEDIA_REGISTRY[historyKey];
+      return historyKey;
     }
   }
   if (siteId.startsWith('country-') || siteId.startsWith('heritage-')) {
     const iso = siteId.replace(/^(country-|heritage-)/, '');
-    return OFFICIAL_MEDIA_REGISTRY[`history-${iso}`];
+    const key = `history-${iso}`;
+    if (OFFICIAL_MEDIA_REGISTRY[key]) {
+      return key;
+    }
   }
   return undefined;
 }
 
+export function resolveOfficialMedia(
+  siteId: string,
+  countryIso2?: string
+): OfficialMediaEntry | undefined {
+  const key = resolveOfficialMediaKey(siteId, countryIso2);
+  return key ? OFFICIAL_MEDIA_REGISTRY[key] : undefined;
+}
+
+export function getBundledOfficialPhotoUrl(siteId: string, countryIso2?: string): string | undefined {
+  const key = resolveOfficialMediaKey(siteId, countryIso2);
+  if (!key) return undefined;
+  const safeId = key.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `/media/official/${safeId}.webp`;
+}
+
 export function getDirectPhotoUrl(siteId: string, countryIso2?: string): string | undefined {
-  return resolveOfficialMedia(siteId, countryIso2)?.imageUrl;
+  return getBundledOfficialPhotoUrl(siteId, countryIso2) || resolveOfficialMedia(siteId, countryIso2)?.imageUrl;
+}
+
+export function getLocalOfflinePhoto(siteId: string, countryIso2?: string): string {
+  const key = `${siteId}:${countryIso2 || ''}`.toLowerCase();
+  if (
+    key.includes('aqsa') ||
+    key.includes('jerusalem') ||
+    key.includes('cal-') ||
+    key.includes('ottoman') ||
+    key.includes(':ps') ||
+    key.includes(':sy')
+  ) {
+    return heritageAqsa;
+  }
+  if (
+    key.includes('giza') ||
+    key.includes('karnak') ||
+    key.includes('meroe') ||
+    key.includes('egypt') ||
+    key.includes(':eg') ||
+    key.includes(':sd')
+  ) {
+    return heritageGiza;
+  }
+  if (
+    key.includes('babylon') ||
+    key.includes('ur') ||
+    key.includes('mesopotamia') ||
+    key.includes('sumer') ||
+    key.includes('assyria') ||
+    key.includes('abbasid') ||
+    key.includes(':iq')
+  ) {
+    return heritageBabylon;
+  }
+  if (
+    key.includes('petra') ||
+    key.includes('hegra') ||
+    key.includes('alula') ||
+    key.includes('diriyah') ||
+    key.includes('nabat') ||
+    key.includes(':jo') ||
+    key.includes(':sa') ||
+    key.includes(':om') ||
+    key.includes(':ye')
+  ) {
+    return heritagePetra;
+  }
+  if (
+    key.includes('andalus') ||
+    key.includes('umayyad') ||
+    key.includes('fatimid') ||
+    key.includes('mamluk') ||
+    key.includes('morocco') ||
+    key.includes(':ma') ||
+    key.includes(':es') ||
+    key.includes(':tn') ||
+    key.includes(':dz')
+  ) {
+    return heritageAlhambra;
+  }
+  return atlasEntryHero;
+}
+
+export function getLocalDocumentaryVideoUrl(siteId: string, countryIso2?: string): string {
+  const key = `${siteId}:${countryIso2 || ''}`.toLowerCase();
+  if (
+    key.includes('aqsa') ||
+    key.includes('jerusalem') ||
+    key.includes('cal-') ||
+    key.includes('ottoman') ||
+    key.includes(':ps') ||
+    key.includes(':sy')
+  ) {
+    return '/media/videos/doc-aqsa.mp4';
+  }
+  if (
+    key.includes('giza') ||
+    key.includes('karnak') ||
+    key.includes('meroe') ||
+    key.includes('egypt') ||
+    key.includes(':eg') ||
+    key.includes(':sd')
+  ) {
+    return '/media/videos/doc-giza.mp4';
+  }
+  if (
+    key.includes('babylon') ||
+    key.includes('ur') ||
+    key.includes('mesopotamia') ||
+    key.includes('sumer') ||
+    key.includes('assyria') ||
+    key.includes('abbasid') ||
+    key.includes(':iq')
+  ) {
+    return '/media/videos/doc-babylon.mp4';
+  }
+  if (
+    key.includes('petra') ||
+    key.includes('hegra') ||
+    key.includes('alula') ||
+    key.includes('diriyah') ||
+    key.includes('nabat') ||
+    key.includes(':jo') ||
+    key.includes(':sa') ||
+    key.includes(':om') ||
+    key.includes(':ye')
+  ) {
+    return '/media/videos/doc-petra.mp4';
+  }
+  if (
+    key.includes('andalus') ||
+    key.includes('umayyad') ||
+    key.includes('fatimid') ||
+    key.includes('mamluk') ||
+    key.includes('morocco') ||
+    key.includes(':ma') ||
+    key.includes(':es') ||
+    key.includes(':tn') ||
+    key.includes(':dz')
+  ) {
+    return '/media/videos/doc-alhambra.mp4';
+  }
+  return '/media/videos/doc-atlas.mp4';
 }
 
 export const ENTRY_HERO_IMAGE = atlasEntryHero;
@@ -159,18 +306,41 @@ export const HeritageMediaBanner: React.FC<HeritageMediaBannerProps> = ({
   className = '',
   uiLang,
 }) => {
-  const [imgError, setImgError] = useState(false);
-
-  useEffect(() => {
-    setImgError(false);
-  }, [siteId, countryIso2]);
+  // Stage 0 = local bundled /media/official/*.webp, 1 = remote Wikimedia, 2 = local heritage hero, 3 = SVG motif
+  const [stage, setStage] = useState<0 | 1 | 2 | 3>(0);
 
   const media = resolveOfficialMedia(siteId, countryIso2);
-  const photoSrc = media?.imageUrl;
+  const bundledUrl = getBundledOfficialPhotoUrl(siteId, countryIso2);
+  const remoteUrl = media?.imageUrl;
+  const localPhoto = getLocalOfflinePhoto(siteId, countryIso2);
+
+  useEffect(() => {
+    setStage(bundledUrl ? 0 : remoteUrl ? 1 : 2);
+  }, [siteId, countryIso2, bundledUrl, remoteUrl]);
+
+  useEffect(() => {
+    const onOnline = () => {
+      setStage((prev) => (prev >= 2 && bundledUrl ? 0 : prev >= 2 && remoteUrl ? 1 : prev));
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [bundledUrl, remoteUrl]);
+
   const motif = resolveMotif(siteId, countryIso2);
   const palette = MOTIF_PALETTE[motif];
   const resolvedLang: UiLanguage =
     uiLang || (typeof document !== 'undefined' && document.documentElement.lang === 'en' ? 'en' : 'ar');
+
+  const activeSrc =
+    stage === 0 ? bundledUrl : stage === 1 ? remoteUrl : stage === 2 ? localPhoto : undefined;
+
+  const handleImgError = () => {
+    setStage((prev) => {
+      if (prev === 0) return remoteUrl ? 1 : 2;
+      if (prev === 1) return 2;
+      return 3;
+    });
+  };
 
   if (variant === 'thumb') {
     return (
@@ -181,13 +351,13 @@ export const HeritageMediaBanner: React.FC<HeritageMediaBannerProps> = ({
           background: `linear-gradient(135deg, ${palette.from}, ${palette.to})`,
         }}
       >
-        {photoSrc && !imgError ? (
+        {activeSrc ? (
           <img
-            src={photoSrc}
+            src={activeSrc}
             alt={title}
             loading="lazy"
             referrerPolicy="no-referrer"
-            onError={() => setImgError(true)}
+            onError={handleImgError}
             className="w-full h-full object-cover"
           />
         ) : (
@@ -206,13 +376,13 @@ export const HeritageMediaBanner: React.FC<HeritageMediaBannerProps> = ({
       }}
     >
       <div className="aspect-[16/9] w-full relative overflow-hidden">
-        {photoSrc && !imgError ? (
+        {activeSrc ? (
           <img
-            src={photoSrc}
+            src={activeSrc}
             alt={title}
             loading="lazy"
             referrerPolicy="no-referrer"
-            onError={() => setImgError(true)}
+            onError={handleImgError}
             className="w-full h-full object-cover"
           />
         ) : (
@@ -226,7 +396,7 @@ export const HeritageMediaBanner: React.FC<HeritageMediaBannerProps> = ({
           {subtitle && (
             <div className="text-[11px] text-white/80 mt-0.5 line-clamp-1">{subtitle}</div>
           )}
-          {media && !imgError && (
+          {media && stage <= 1 && (
             <div className="text-[10px] text-white/70 mt-1 line-clamp-1">
               {resolvedLang === 'ar'
                 ? `المصدر الرسمي: ويكيميديا كومنز · ${media.wikiTitle}`

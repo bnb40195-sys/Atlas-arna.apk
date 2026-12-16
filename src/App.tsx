@@ -324,9 +324,19 @@ export default function App() {
 
   const handleCacheAllPhotos = async () => {
     if (cachePhotosState.running) return;
-    const urls = Array.from(
-      new Set(Object.values(OFFICIAL_MEDIA_REGISTRY).map((m) => m.imageUrl).filter(Boolean))
+    const localPhotos = Object.keys(OFFICIAL_MEDIA_REGISTRY).map(
+      (id) => `/media/official/${id.replace(/[^a-zA-Z0-9_-]/g, '_')}.webp`
     );
+    const localVideos = [
+      '/media/videos/doc-aqsa.mp4',
+      '/media/videos/doc-giza.mp4',
+      '/media/videos/doc-babylon.mp4',
+      '/media/videos/doc-petra.mp4',
+      '/media/videos/doc-alhambra.mp4',
+      '/media/videos/doc-atlas.mp4',
+    ];
+    const urls = Array.from(new Set([...localPhotos, ...localVideos]));
+
     setCachePhotosState({
       running: true,
       done: 0,
@@ -347,21 +357,25 @@ export default function App() {
     try {
       const cache = await window.caches.open('atlas-official-media-v1');
       let completed = 0;
-      const batchSize = 8;
+      let savedCount = 0;
+      const batchSize = 12;
       for (let i = 0; i < urls.length; i += batchSize) {
         const batch = urls.slice(i, i + batchSize);
         await Promise.all(
           batch.map(async (url) => {
             try {
               const existing = await cache.match(url);
-              if (!existing) {
-                const res = await fetch(url, { mode: 'no-cors' });
-                if (res && (res.ok || res.type === 'opaque')) {
+              if (existing && existing.ok) {
+                savedCount += 1;
+              } else {
+                const res = await fetch(url);
+                if (res.ok) {
                   await cache.put(url, res);
+                  savedCount += 1;
                 }
               }
             } catch {
-              // Skip transient network error and continue remaining photos
+              // Ignore transient cache error
             } finally {
               completed += 1;
             }
@@ -376,9 +390,9 @@ export default function App() {
       }
       setCachePhotosState({
         running: false,
-        done: urls.length,
+        done: savedCount,
         total: urls.length,
-        finished: true,
+        finished: savedCount > 0,
       });
     } catch {
       setCachePhotosState((prev) => ({ ...prev, running: false }));

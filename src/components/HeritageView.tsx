@@ -23,6 +23,7 @@ import { ARCHAEOLOGICAL_SITES, getCountryHeritage } from '../data/heritageData';
 import { getCountryTouristPlaces } from '../data/countryTourism';
 import { CONTINENT_AR, UI_STRINGS } from '../data/i18n';
 import { HeritageMediaBanner } from './HeritageMediaBanner';
+import { IntroVideoPlayer } from './IntroVideoPlayer';
 
 interface HeritageViewProps {
   preferences: AtlasPreferences;
@@ -331,6 +332,42 @@ export const HeritageView: React.FC<HeritageViewProps> = ({
                     {uiLang === 'ar' ? selectedSite.descriptionAr : selectedSite.descriptionEn}
                   </p>
 
+                  <IntroVideoPlayer
+                    title={uiLang === 'ar' ? selectedSite.nameAr : selectedSite.nameEn}
+                    subtitle={uiLang === 'ar' ? selectedSite.eraAr : selectedSite.eraEn}
+                    siteId={selectedSite.id}
+                    countryIso2={selectedSite.countryIso2}
+                    uiLang={uiLang}
+                    chapters={[
+                      {
+                        title: uiLang === 'ar' ? 'التعريف بالموقع الأثري' : 'Site Overview',
+                        caption: uiLang === 'ar' ? selectedSite.descriptionAr : selectedSite.descriptionEn,
+                        durationSec: 12,
+                      },
+                      {
+                        title: uiLang === 'ar' ? 'المؤسسون والحقبة' : 'Founders & Era',
+                        caption: uiLang === 'ar'
+                          ? `${selectedSite.eraAr}. أسّسه: ${selectedSite.foundedByAr}`
+                          : `${selectedSite.eraEn}. Founded by: ${selectedSite.foundedByEn}`,
+                        durationSec: 12,
+                      },
+                      {
+                        title: uiLang === 'ar' ? 'الحكام والإمبراطوريات' : 'Ancient Rulers & Empires',
+                        caption: uiLang === 'ar' ? selectedSite.ancientRulersAr : selectedSite.ancientRulersEn,
+                        durationSec: 12,
+                      },
+                      ...(parentPlacesList.length > 0
+                        ? [
+                            {
+                              title: uiLang === 'ar' ? 'أبرز المعالم السياحية القريبة' : 'Nearby Tourist Landmarks',
+                              caption: parentPlacesList.join(uiLang === 'ar' ? '، ' : ', '),
+                              durationSec: 12,
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+
                   <div
                     className="space-y-4 border-y py-4"
                     style={{ borderColor: 'var(--ui-border)' }}
@@ -444,6 +481,33 @@ export const HeritageView: React.FC<HeritageViewProps> = ({
                       </p>
                     </div>
                   </div>
+
+                  <IntroVideoPlayer
+                    title={selectedCountry.names[searchLang] || selectedCountry.name}
+                    subtitle={uiLang === 'ar' ? tourism.ar[0] : tourism.en[0]}
+                    siteId={`history-${selectedCountry.iso2}`}
+                    countryIso2={selectedCountry.iso2}
+                    uiLang={uiLang}
+                    chapters={[
+                      {
+                        title: uiLang === 'ar' ? 'أبرز الأماكن السياحية' : 'Top Tourist Destinations',
+                        caption: touristPlaces.join(uiLang === 'ar' ? '، ' : ', '),
+                        durationSec: 14,
+                      },
+                      {
+                        title: uiLang === 'ar' ? 'المواقع الأثرية والتراث' : 'Archaeological Heritage',
+                        caption: sites.join(uiLang === 'ar' ? '، ' : ', '),
+                        durationSec: 13,
+                      },
+                      {
+                        title: uiLang === 'ar' ? 'التاريخ والمؤسسون والحكام' : 'Founders & Ancient Rulers',
+                        caption: uiLang === 'ar'
+                          ? `المؤسسون: ${heritage.foundedByAr}. أبرز من حكمها: ${heritage.ancientRulersAr}`
+                          : `Founders: ${heritage.foundedByEn}. Ancient rulers: ${heritage.ancientRulersEn}`,
+                        durationSec: 14,
+                      },
+                    ]}
+                  />
 
                   {/* Tourist Attractions Section */}
                   <section

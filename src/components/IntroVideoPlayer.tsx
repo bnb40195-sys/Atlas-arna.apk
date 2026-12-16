@@ -13,7 +13,23 @@ import {
 } from 'lucide-react';
 import { UiLanguage } from '../types/atlas';
 import { UI_STRINGS } from '../data/i18n';
-import { ENTRY_HERO_IMAGE, getDirectPhotoUrl } from './HeritageMediaBanner';
+import {
+  getBundledOfficialPhotoUrl,
+  getLocalDocumentaryVideoUrl,
+  getLocalOfflinePhoto,
+  resolveOfficialMedia,
+} from './HeritageMediaBanner';
+
+declare global {
+  interface Window {
+    AndroidTTS?: {
+      isAvailable: () => boolean;
+      speak: (text: string, langTag: string, utteranceId: string) => void;
+      stop: () => void;
+    };
+    __atlasAndroidTtsDone?: (utteranceId: string) => void;
+  }
+}
 
 export interface VideoChapter {
   title: string;
@@ -69,9 +85,13 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
   const [elapsed, setElapsed] = useState(0);
   const [narrate, setNarrate] = useState(true);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [photoStage, setPhotoStage] = useState<0 | 1 | 2 | 3>(0);
+  const [videoFailed, setVideoFailed] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const lastSpokenChapterRef = useRef<number>(-1);
   const speechActiveRef = useRef<boolean>(false);
+  const chunkWatchdogRef = useRef<number | null>(null);
 
   const safeChapters = useMemo(() => {
     const base =
@@ -113,18 +133,78 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
   }, [elapsed, chapterStarts]);
 
   const activeChapter = safeChapters[activeChapterIdx] || safeChapters[0];
-  const photoUrl = getDirectPhotoUrl(siteId, countryIso2) || ENTRY_HERO_IMAGE;
+
+  const bundledUrl = getBundledOfficialPhotoUrl(siteId, countryIso2);
+  const remoteUrl = resolveOfficialMedia(siteId, countryIso2)?.imageUrl;
+  const localFallbackUrl = getLocalOfflinePhoto(siteId, countryIso2);
+  const videoUrl = getLocalDocumentaryVideoUrl(siteId, countryIso2);
+
+  const activePhotoSrc =
+    photoStage === 0
+      ? bundledUrl
+      : photoStage === 1
+        ? remoteUrl
+        : photoStage === 2
+          ? localFallbackUrl
+          : undefined;
+
+  const handlePhotoError = () => {
+    setPhotoStage((prev) => {
+      if (prev === 0) return remoteUrl ? 1 : 2;
+      if (prev === 1) return 2;
+      return 3;
+    });
+  };
+
+  const clearWatchdog = useCallback(() => {
+    if (chunkWatchdogRef.current !== null) {
+      window.clearTimeout(chunkWatchdogRef.current);
+      chunkWatchdogRef.current = null;
+    }
+  }, []);
 
   const stopSpeech = useCallback(() => {
     speechActiveRef.current = false;
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    clearWatchdog();
+    if (typeof window !== 'undefined') {
+      window.__atlasAndroidTtsDone = undefined;
+      if (window.AndroidTTS) {
+        try {
+          window.AndroidTTS.stop();
+        } catch {
+          // ignore
+        }
+      }
+      if ('speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }, [clearWatchdog]);
+
+  const primeMobileMedia = useCallback(() => {
+    if (videoRef.current && !videoFailed) {
       try {
-        window.speechSynthesis.cancel();
+        videoRef.current.play().catch(() => {});
       } catch {
         // ignore
       }
     }
-  }, []);
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window && !window.AndroidTTS?.isAvailable?.()) {
+      try {
+        window.speechSynthesis.resume?.();
+        const u = new SpeechSynthesisUtterance(' ');
+        u.volume = 0;
+        u.rate = 2;
+        window.speechSynthesis.speak(u);
+      } catch {
+        // ignore
+      }
+    }
+  }, [videoFailed]);
 
   // Escape key closes fullscreen theater
   useEffect(() => {
@@ -140,16 +220,37 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
   useEffect(() => {
     setIsPlaying(false);
     setElapsed(0);
+    setVideoFailed(false);
+    setPhotoStage(bundledUrl ? 0 : remoteUrl ? 1 : 2);
     lastSpokenChapterRef.current = -1;
     stopSpeech();
-  }, [siteId, title, stopSpeech]);
+    if (videoRef.current) {
+      try {
+        videoRef.current.pause();
+        videoRef.current.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    }
+  }, [siteId, title, bundledUrl, remoteUrl, stopSpeech]);
+
+  // Sync HTML5 <video> element with isPlaying
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid || videoFailed) return;
+    if (isPlaying) {
+      vid.play().catch(() => {});
+    } else {
+      vid.pause();
+    }
+  }, [isPlaying, videoFailed, videoUrl]);
 
   // Cleanup speech synthesis on unmount
   useEffect(() => {
     return () => stopSpeech();
   }, [stopSpeech]);
 
-  // Playback timer — while speechSynthesis is actively speaking a chapter, never chop mid-sentence
+  // Playback timer — holds gracefully only while TTS is actively speaking, with watchdog safety
   useEffect(() => {
     if (!isPlaying) return;
     let last = performance.now();
@@ -163,7 +264,6 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
         const curEnd = curStart + (safeChapters[activeChapterIdx]?.durationSec ?? 12);
         const next = prev + dt;
 
-        // If narrator is actively reading this chapter, hold smoothly near chapter end until speech finishes
         if (narrate && speechActiveRef.current && next >= curEnd - 0.15) {
           return Math.max(prev, curEnd - 0.15);
         }
@@ -181,10 +281,13 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
     return () => cancelAnimationFrame(raf);
   }, [isPlaying, totalDuration, narrate, activeChapterIdx, chapterStarts, safeChapters]);
 
-  // Continuous sentence-queued voice narration (prevents mid-sentence cutoffs and Chrome 15s stall)
+  // Continuous voice narration via Android native TTS bridge OR Web SpeechSynthesis
   useEffect(() => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    if (!isPlaying || !narrate) {
+    if (typeof window === 'undefined') return;
+    const hasAndroidTts = Boolean(window.AndroidTTS && window.AndroidTTS.isAvailable());
+    const hasWebSpeech = 'speechSynthesis' in window;
+
+    if (!isPlaying || !narrate || (!hasAndroidTts && !hasWebSpeech)) {
       stopSpeech();
       if (!isPlaying) lastSpokenChapterRef.current = -1;
       return;
@@ -194,48 +297,108 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
     lastSpokenChapterRef.current = activeChapterIdx;
 
     let cancelled = false;
+    const chunks = splitSpeechChunks(`${activeChapter.title}. ${activeChapter.caption}`);
+    if (chunks.length === 0) return;
+
+    const advanceAfterChapter = () => {
+      speechActiveRef.current = false;
+      clearWatchdog();
+      if (cancelled) return;
+      if (activeChapterIdx < safeChapters.length - 1) {
+        const nextStart = chapterStarts[activeChapterIdx + 1] ?? 0;
+        setElapsed(nextStart);
+      } else {
+        setElapsed(totalDuration);
+        setIsPlaying(false);
+      }
+    };
+
+    if (hasAndroidTts && window.AndroidTTS) {
+      try {
+        window.AndroidTTS.stop();
+        speechActiveRef.current = true;
+        let chunkIdx = 0;
+
+        const speakAndroidNext = () => {
+          if (cancelled) return;
+          if (chunkIdx >= chunks.length) {
+            advanceAfterChapter();
+            return;
+          }
+          const chunk = chunks[chunkIdx];
+          const uttId = `atlas-${activeChapterIdx}-${chunkIdx}-${Date.now()}`;
+          clearWatchdog();
+          chunkWatchdogRef.current = window.setTimeout(() => {
+            if (!cancelled) {
+              chunkIdx += 1;
+              speakAndroidNext();
+            }
+          }, Math.max(10000, chunk.length * 145));
+
+          window.__atlasAndroidTtsDone = (doneId: string) => {
+            if (cancelled || doneId !== uttId) return;
+            clearWatchdog();
+            chunkIdx += 1;
+            speakAndroidNext();
+          };
+
+          window.AndroidTTS!.speak(chunk, uiLang === 'ar' ? 'ar-SA' : 'en-US', uttId);
+        };
+
+        speakAndroidNext();
+      } catch {
+        speechActiveRef.current = false;
+      }
+
+      return () => {
+        cancelled = true;
+        clearWatchdog();
+        window.__atlasAndroidTtsDone = undefined;
+      };
+    }
+
     try {
       window.speechSynthesis.cancel();
-      const chunks = splitSpeechChunks(`${activeChapter.title}. ${activeChapter.caption}`);
-      if (chunks.length === 0) return;
-
       speechActiveRef.current = true;
       let chunkIdx = 0;
 
-      const speakNext = () => {
+      const speakWebNext = () => {
         if (cancelled) return;
         if (chunkIdx >= chunks.length) {
-          speechActiveRef.current = false;
-          // Seamlessly advance to next chapter once full chapter reading completes
-          if (activeChapterIdx < safeChapters.length - 1) {
-            const nextStart = chapterStarts[activeChapterIdx + 1] ?? 0;
-            setElapsed(nextStart);
-          } else {
-            setElapsed(totalDuration);
-            setIsPlaying(false);
-          }
+          advanceAfterChapter();
           return;
         }
-        const utter = new SpeechSynthesisUtterance(chunks[chunkIdx]);
+        const chunk = chunks[chunkIdx];
+        clearWatchdog();
+        chunkWatchdogRef.current = window.setTimeout(() => {
+          if (!cancelled) {
+            speechActiveRef.current = false;
+          }
+        }, Math.max(9000, chunk.length * 145));
+
+        const utter = new SpeechSynthesisUtterance(chunk);
         utter.lang = uiLang === 'ar' ? 'ar-SA' : 'en-US';
         utter.rate = uiLang === 'ar' ? 0.96 : 1.0;
         utter.onend = () => {
-          chunkIdx++;
-          speakNext();
+          clearWatchdog();
+          chunkIdx += 1;
+          speakWebNext();
         };
         utter.onerror = () => {
+          clearWatchdog();
           speechActiveRef.current = false;
         };
         window.speechSynthesis.speak(utter);
       };
 
-      speakNext();
+      speakWebNext();
     } catch {
       speechActiveRef.current = false;
     }
 
     return () => {
       cancelled = true;
+      clearWatchdog();
     };
   }, [
     isPlaying,
@@ -247,6 +410,7 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
     chapterStarts,
     totalDuration,
     stopSpeech,
+    clearWatchdog,
   ]);
 
   // Ambient cartographic canvas overlay
@@ -264,15 +428,15 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
     const cx = w * (0.2 + 0.6 * tNorm);
     const cy = h * 0.4;
 
-    ctx.strokeStyle = 'rgba(245, 158, 11, 0.16)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.2)';
+    ctx.lineWidth = 1.2;
     for (const r of [55, 105, 160]) {
       ctx.beginPath();
       ctx.arc(cx, cy, r + ((elapsed * 6) % 18), 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    ctx.fillStyle = 'rgba(253, 230, 138, 0.35)';
+    ctx.fillStyle = 'rgba(253, 230, 138, 0.4)';
     for (let i = 0; i < 16; i++) {
       const px = ((i * 73 + elapsed * (8 + (i % 4) * 3)) % (w + 20)) - 10;
       const py = ((i * 47 + Math.sin(elapsed * 0.7 + i) * 14) % h + h) % h;
@@ -283,9 +447,12 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
   }, [elapsed, totalDuration]);
 
   const handleTogglePlay = () => {
-    if (!isPlaying && elapsed >= totalDuration - 0.2) {
-      setElapsed(0);
-      lastSpokenChapterRef.current = -1;
+    if (!isPlaying) {
+      primeMobileMedia();
+      if (elapsed >= totalDuration - 0.2) {
+        setElapsed(0);
+        lastSpokenChapterRef.current = -1;
+      }
     }
     setIsPlaying((p) => !p);
   };
@@ -293,6 +460,7 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
   const jumpToChapter = (idx: number) => {
     const clamped = Math.max(0, Math.min(safeChapters.length - 1, idx));
     stopSpeech();
+    primeMobileMedia();
     lastSpokenChapterRef.current = -1;
     setElapsed(chapterStarts[clamped] || 0);
     setIsPlaying(true);
@@ -300,6 +468,7 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
 
   const handleRestart = () => {
     stopSpeech();
+    primeMobileMedia();
     lastSpokenChapterRef.current = -1;
     setElapsed(0);
     setIsPlaying(true);
@@ -313,7 +482,7 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
     1.04 + (activeChapterIdx % 2 === 0 ? kenBurnsProgress * 0.1 : (1 - kenBurnsProgress) * 0.1);
   const panX = (activeChapterIdx % 2 === 0 ? -1 : 1) * (kenBurnsProgress * 18 - 9);
 
-  const playerContent = (
+  return (
     <section
       dir={isRtl ? 'rtl' : 'ltr'}
       className={
@@ -399,24 +568,50 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
         </div>
       </div>
 
-      {/* Video Visual Stage */}
+      {/* Real HTML5 Video + Synchronized Local Real Photo Stage */}
       <div
         className={
           isExpanded
             ? 'relative flex-1 min-h-0 w-full overflow-hidden bg-[#04070f]'
             : 'relative aspect-[16/9] w-full overflow-hidden bg-[#060b16]'
         }
+        style={{
+          background: 'radial-gradient(circle at 50% 35%, #132542 0%, #070c17 75%, #04070f 100%)',
+        }}
       >
-        <img
-          src={photoUrl}
-          alt={title}
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover select-none pointer-events-none transition-transform duration-150 ease-linear"
-          style={{
-            transform: `scale(${scale.toFixed(3)}) translate3d(${panX.toFixed(1)}px, 0, 0)`,
-            filter: 'brightness(0.66) contrast(1.06)',
-          }}
-        />
+        {!videoFailed && (
+          <video
+            ref={videoRef}
+            src={videoUrl}
+            poster={activePhotoSrc || localFallbackUrl}
+            playsInline
+            muted
+            loop
+            preload="auto"
+            onError={() => setVideoFailed(true)}
+            className="w-full h-full object-cover select-none pointer-events-none transition-opacity duration-700"
+            style={{
+              opacity: isPlaying ? 0.92 : 0.6,
+              filter: 'brightness(0.68) contrast(1.06)',
+            }}
+          />
+        )}
+
+        {activePhotoSrc && (
+          <img
+            src={activePhotoSrc}
+            alt={title}
+            referrerPolicy="no-referrer"
+            onError={handlePhotoError}
+            className="absolute inset-0 w-full h-full object-cover select-none pointer-events-none transition-all duration-700 ease-linear"
+            style={{
+              opacity: videoFailed ? 0.9 : !isPlaying ? 0.85 : activeChapterIdx % 2 === 0 ? 0.82 : 0.25,
+              transform: `scale(${scale.toFixed(3)}) translate3d(${panX.toFixed(1)}px, 0, 0)`,
+              filter: 'brightness(0.66) contrast(1.06)',
+            }}
+          />
+        )}
+
         <canvas
           ref={canvasRef}
           width={640}
@@ -609,6 +804,4 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
       </div>
     </section>
   );
-
-  return playerContent;
 };
