@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react';
 import { geoMercator, geoPath, geoGraticule10 } from 'd3-geo';
-import { feature } from 'topojson-client';
-import type { Topology, GeometryCollection } from 'topojson-specification';
+import { feature, merge } from 'topojson-client';
+import type { Topology, GeometryCollection, Polygon, MultiPolygon } from 'topojson-specification';
 import worldAtlas from 'world-atlas/countries-110m.json';
 import {
   Plus,
@@ -21,6 +21,7 @@ import {
   Waves,
   BookOpen,
   Trophy,
+  Camera,
 } from 'lucide-react';
 import type { LanguageCode } from '../types/atlas';
 import {
@@ -51,6 +52,7 @@ import {
   getCountryWikiArticle,
 } from '../data/wikiData';
 import { CONTINENT_AR, UI_STRINGS } from '../data/i18n';
+import { HeritageMediaBanner } from './HeritageMediaBanner';
 
 interface AtlasMapProps {
   preferences: AtlasPreferences;
@@ -374,6 +376,14 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
   const [selectedState, setSelectedState] = useState<StateRecord | null>(null);
   const [selectedFeature, setSelectedFeature] = useState<GeoFeatureRecord | null>(null);
   const [selectedSite, setSelectedSite] = useState<ArchaeologicalSiteRecord | null>(null);
+  const [activeHighlights, setActiveHighlights] = useState<{
+    label: string;
+    centerLat: number;
+    centerLng: number;
+    points: { name: string; lat: number; lng: number }[];
+    borderCountryIsos?: string[];
+    borderRings?: [number, number][][];
+  } | null>(null);
   const [gpsLocation, setGpsLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [gpsStatus, setGpsStatus] = useState<string | null>(null);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
@@ -546,6 +556,23 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
   useEffect(() => {
     if (!mapTarget) return;
     flyToCoordinates(mapTarget.lng, mapTarget.lat, mapTarget.zoom);
+
+    if (
+      (mapTarget.highlights && mapTarget.highlights.length > 0) ||
+      (mapTarget.borderRings && mapTarget.borderRings.length > 0) ||
+      (mapTarget.borderCountryIsos && mapTarget.borderCountryIsos.length > 0)
+    ) {
+      setActiveHighlights({
+        label: mapTarget.label,
+        centerLat: mapTarget.lat,
+        centerLng: mapTarget.lng,
+        points: mapTarget.highlights || [],
+        borderCountryIsos: mapTarget.borderCountryIsos,
+        borderRings: mapTarget.borderRings,
+      });
+    } else {
+      setActiveHighlights(null);
+    }
 
     if (mapTarget.type === 'feature') {
       const feat =
@@ -824,6 +851,7 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
     setSelectedState(null);
     setSelectedFeature(null);
     setSelectedSite(null);
+    setActiveHighlights(null);
     onClearTarget();
   };
 
@@ -1042,6 +1070,45 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
     setSelectedSite(null);
   }, []);
 
+  const historicalBorderPaths = useMemo(() => {
+    if (!activeHighlights) return { mergedD: '', ringPaths: [] as string[] };
+    const topo = worldAtlas as unknown as Topology<{
+      countries: GeometryCollection<{ name?: string }>;
+    }>;
+
+    let mergedD = '';
+    if (activeHighlights.borderCountryIsos && activeHighlights.borderCountryIsos.length > 0) {
+      const isoSet = new Set(activeHighlights.borderCountryIsos.map((id) => id.padStart(3, '0')));
+      const geoms = topo.objects.countries.geometries.filter(
+        (g): g is Polygon<{ name?: string }> | MultiPolygon<{ name?: string }> => {
+          if (g.type !== 'Polygon' && g.type !== 'MultiPolygon') return false;
+          const gid = String(g.id ?? '').padStart(3, '0');
+          return isoSet.has(gid) || (gid === '376' && isoSet.has('275'));
+        }
+      );
+      if (geoms.length > 0) {
+        const dissolved = merge(topo, geoms);
+        mergedD = basePathGenerator(dissolved) || '';
+      }
+    }
+
+    const ringPaths = (activeHighlights.borderRings || [])
+      .map((ring) => {
+        const poly: GeoJSON.Feature<GeoJSON.Polygon> = {
+          type: 'Feature',
+          properties: {},
+          geometry: {
+            type: 'Polygon',
+            coordinates: [ring],
+          },
+        };
+        return basePathGenerator(poly) || '';
+      })
+      .filter(Boolean);
+
+    return { mergedD, ringPaths };
+  }, [activeHighlights, basePathGenerator]);
+
   const inspectorCountry = selectedCountry;
   const inspectorHeritage = useMemo(
     () => (inspectorCountry ? getCountryHeritage(inspectorCountry) : null),
@@ -1104,6 +1171,7 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
     setSelectedState(null);
     setSelectedFeature(null);
     setSelectedSite(null);
+    setActiveHighlights(null);
   };
 
   return (
@@ -1160,6 +1228,42 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
               onMoveHover={handleCountryMoveHover}
               onSelectCountry={handleCountrySelect}
             />
+
+            {/* GPU-transformed Historical Empire / Civilization Borders */}
+            {historicalBorderPaths.mergedD && (
+              <path
+                d={historicalBorderPaths.mergedD}
+                fill="#14b8a6"
+                fillOpacity={0.14}
+                stroke="#2dd4bf"
+                strokeWidth={1.3}
+                strokeOpacity={0.65}
+                vectorEffect="non-scaling-stroke"
+                pointerEvents="none"
+              />
+            )}
+            {historicalBorderPaths.ringPaths.map((d, idx) => (
+              <g key={`hist-border-${idx}`} pointerEvents="none">
+                <path
+                  d={d}
+                  fill="#f59e0b"
+                  fillOpacity={0.22}
+                  stroke="#fbbf24"
+                  strokeWidth={2.4}
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <path
+                  d={d}
+                  fill="none"
+                  stroke="#fef3c7"
+                  strokeWidth={1}
+                  strokeDasharray="5 4"
+                  strokeOpacity={0.85}
+                  vectorEffect="non-scaling-stroke"
+                />
+              </g>
+            ))}
           </g>
 
         {/* Oceans, Seas, Straits, Passages, Deserts & Forests */}
@@ -1451,6 +1555,70 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
             );
           })}
         </g>
+
+        {activeHighlights && (() => {
+          const centerPt = projection([activeHighlights.centerLng, activeHighlights.centerLat]);
+          const hasBorders =
+            (activeHighlights.borderRings && activeHighlights.borderRings.length > 0) ||
+            (activeHighlights.borderCountryIsos && activeHighlights.borderCountryIsos.length > 0);
+          return (
+            <g pointerEvents="none">
+              {!hasBorders &&
+                centerPt &&
+                activeHighlights.points.map((hp, idx) => {
+                  const pt = projection([hp.lng, hp.lat]);
+                  if (!pt) return null;
+                  return (
+                    <line
+                      key={`hl-line-${idx}`}
+                      x1={centerPt[0]}
+                      y1={centerPt[1]}
+                      x2={pt[0]}
+                      y2={pt[1]}
+                      stroke="#fbbf24"
+                      strokeWidth={1.6}
+                      strokeDasharray="5 4"
+                      opacity={0.75}
+                    />
+                  );
+                })}
+              {activeHighlights.points.map((hp, idx) => {
+                const pt = projection([hp.lng, hp.lat]);
+                if (!pt) return null;
+                return (
+                  <g key={`hl-pt-${idx}`} transform={`translate(${pt[0]}, ${pt[1]})`}>
+                    <circle r={12} fill="#fbbf24" opacity={0.22} />
+                    <circle r={5} fill="#fbbf24" stroke="#020617" strokeWidth={1.5} />
+                    <text
+                      x={isRtl ? -8 : 8}
+                      y={3}
+                      textAnchor={isRtl ? 'end' : 'start'}
+                      fontSize={fontSizes.city}
+                      fontWeight={700}
+                      fill="#fde68a"
+                      stroke={palette.labelStroke}
+                      strokeWidth={2.8}
+                      paintOrder="stroke"
+                    >
+                      {hp.name}
+                    </text>
+                  </g>
+                );
+              })}
+              {centerPt && (
+                <g transform={`translate(${centerPt[0]}, ${centerPt[1]})`}>
+                  <circle r={18} fill="#f59e0b" opacity={0.18} />
+                  <polygon
+                    points="0,-8 8,0 0,8 -8,0"
+                    fill="#f59e0b"
+                    stroke="#ffffff"
+                    strokeWidth={1.8}
+                  />
+                </g>
+              )}
+            </g>
+          );
+        })()}
 
         {selectedState && (() => {
           const pt = projection([selectedState.lng, selectedState.lat]);
@@ -1895,6 +2063,58 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
         </div>
       )}
 
+      {/* Historical Dominion / Territory Highlights Sheet */}
+      {activeHighlights && !selectedCountry && !selectedCity && !selectedState && !selectedFeature && !selectedSite && (
+        <div
+          className={`absolute bottom-3 z-30 backdrop-blur-md border rounded-2xl shadow-2xl p-3.5 max-h-[42vh] overflow-y-auto left-3 right-3 sm:w-96 ${
+            isRtl ? 'sm:right-auto' : 'sm:left-auto'
+          }`}
+          style={{
+            backgroundColor: 'var(--ui-surface)',
+            borderColor: 'var(--ui-border)',
+            color: 'var(--ui-text)',
+          }}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Crown className="w-4 h-4 text-amber-400 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold text-amber-400">
+                  {t.civilizations.territoriesOnMap}
+                </div>
+                <h3 className="text-sm font-bold truncate">{activeHighlights.label}</h3>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveHighlights(null)}
+              className="p-1.5 rounded-md opacity-75 hover:opacity-100"
+              aria-label={t.quiz.close}
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {activeHighlights.points.map((hp, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => flyToCoordinates(hp.lng, hp.lat, 5.2)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-medium transition-opacity hover:opacity-85"
+                style={{
+                  backgroundColor: 'var(--ui-surface-2)',
+                  borderColor: 'var(--ui-border)',
+                  color: 'var(--ui-accent)',
+                }}
+              >
+                <MapPin className="w-3 h-3 shrink-0" />
+                <span>{hp.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Archaeological Site Inspector Sheet */}
       {selectedSite && (
         <div
@@ -1930,6 +2150,17 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
             >
               <X className="w-4 h-4" />
             </button>
+          </div>
+
+          <div className="mt-3">
+            <HeritageMediaBanner
+              siteId={selectedSite.id}
+              countryIso2={selectedSite.countryIso2}
+              title={uiLang === 'ar' ? selectedSite.nameAr : selectedSite.nameEn}
+              subtitle={uiLang === 'ar' ? selectedSite.eraAr : selectedSite.eraEn}
+              variant="hero"
+              uiLang={uiLang}
+            />
           </div>
 
           <p className="mt-3 text-xs leading-relaxed" style={{ color: 'var(--ui-muted)' }}>
@@ -2107,11 +2338,47 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
                   </div>
                 </div>
                 <div className="col-span-2">
+                  <div style={{ color: 'var(--ui-muted)' }}>{t.wiki.headOfState}</div>
+                  <div className="font-semibold mt-0.5">
+                    {uiLang === 'ar' ? inspectorWiki.headOfStateAr : inspectorWiki.headOfStateEn}
+                  </div>
+                </div>
+                <div className="col-span-2">
                   <div style={{ color: 'var(--ui-muted)' }}>{t.wiki.government}</div>
                   <div className="font-medium mt-0.5">
                     {uiLang === 'ar' ? inspectorWiki.governmentAr : inspectorWiki.governmentEn}
                   </div>
                 </div>
+                <div className="col-span-2">
+                  <div style={{ color: 'var(--ui-muted)' }}>{t.wiki.headOfGov}</div>
+                  <div className="font-medium mt-0.5">
+                    {uiLang === 'ar' ? inspectorWiki.headOfGovAr : inspectorWiki.headOfGovEn}
+                  </div>
+                </div>
+                {inspectorWiki.ministers.length > 0 && (
+                  <div className="col-span-2 space-y-1">
+                    <div style={{ color: 'var(--ui-muted)' }}>{t.wiki.cabinetMinisters}</div>
+                    <div className="space-y-1">
+                      {inspectorWiki.ministers.slice(0, 3).map((min, idx) => (
+                        <div
+                          key={idx}
+                          className="flex items-center justify-between gap-2 text-[11px] px-2.5 py-1.5 rounded-lg border"
+                          style={{
+                            backgroundColor: 'var(--ui-surface-2)',
+                            borderColor: 'var(--ui-border)',
+                          }}
+                        >
+                          <span style={{ color: 'var(--ui-muted)' }}>
+                            {uiLang === 'ar' ? min.roleAr : min.roleEn}
+                          </span>
+                          <span className="font-medium text-end">
+                            {uiLang === 'ar' ? min.nameAr : min.nameEn}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {inspectorWiki.transcontinental && (
                   <div className="col-span-2">
                     <div className="flex items-center gap-1" style={{ color: 'var(--ui-muted)' }}>
@@ -2196,9 +2463,17 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
           {/* Heritage, Founders & Ancient Rulers */}
           {inspectorHeritage && (
             <div
-              className="mt-3 pt-3 border-t space-y-2 text-xs"
+              className="mt-3 pt-3 border-t space-y-2.5 text-xs"
               style={{ borderColor: 'var(--ui-border)' }}
             >
+              <HeritageMediaBanner
+                siteId={`history-${inspectorCountry.iso2}`}
+                countryIso2={inspectorCountry.iso2}
+                title={inspectorCountry.names[preferences.searchLanguage] || inspectorCountry.name}
+                subtitle={uiLang === 'ar' ? inspectorHeritage.sitesAr[0] : inspectorHeritage.sitesEn[0]}
+                variant="hero"
+                uiLang={uiLang}
+              />
               <div>
                 <div className="flex items-center gap-1.5 font-semibold text-amber-400">
                   <Landmark className="w-3.5 h-3.5" />
@@ -2225,6 +2500,27 @@ export const AtlasMap: React.FC<AtlasMapProps> = ({
                 <div className="mt-0.5" style={{ color: 'var(--ui-muted)' }}>
                   {uiLang === 'ar' ? inspectorHeritage.ancientRulersAr : inspectorHeritage.ancientRulersEn}
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* Tourist Attractions */}
+          {inspectorWiki && inspectorWiki.touristPlacesAr.length > 0 && (
+            <div
+              className="mt-3 pt-3 border-t space-y-1.5 text-xs"
+              style={{ borderColor: 'var(--ui-border)' }}
+            >
+              <div className="flex items-center gap-1.5 font-semibold" style={{ color: 'var(--ui-accent)' }}>
+                <Camera className="w-3.5 h-3.5" />
+                <span>{t.wiki.touristPlacesTitle}</span>
+              </div>
+              <div style={{ color: 'var(--ui-text)' }}>
+                {(uiLang === 'ar'
+                  ? inspectorWiki.touristPlacesAr
+                  : inspectorWiki.touristPlacesEn
+                )
+                  .slice(0, 4)
+                  .join(' · ')}
               </div>
             </div>
           )}

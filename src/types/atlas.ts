@@ -4,9 +4,87 @@ export type AppView =
   | 'search'
   | 'features'
   | 'heritage'
+  | 'civilizations'
   | 'quiz'
   | 'compass'
   | 'preferences';
+
+export type CivilizationCategory = 'civilization' | 'empire' | 'caliphate' | 'tribe';
+
+export interface CivilizationRuler {
+  nameAr: string;
+  nameEn: string;
+  titleAr: string;
+  titleEn: string;
+  reignAr: string;
+  reignEn: string;
+  noteAr: string;
+  noteEn: string;
+}
+
+export interface CivilizationTerritory {
+  nameAr: string;
+  nameEn: string;
+  lat: number;
+  lng: number;
+}
+
+export interface CivilizationRecord {
+  id: string;
+  category: CivilizationCategory;
+  nameAr: string;
+  nameEn: string;
+  eraAr: string;
+  eraEn: string;
+  capitalAr: string;
+  capitalEn: string;
+  lat: number;
+  lng: number;
+  zoom: number;
+  summaryAr: string;
+  summaryEn: string;
+  ruledRegionsAr: string;
+  ruledRegionsEn: string;
+  religionAr: string;
+  religionEn: string;
+  islamEntryAr: string;
+  islamEntryEn: string;
+  militaryForcesAr: string;
+  militaryForcesEn: string;
+  conquestsAr: string;
+  conquestsEn: string;
+  warsAr: string;
+  warsEn: string;
+  inventionsAr: string;
+  inventionsEn: string;
+  achievementsAr: string;
+  achievementsEn: string;
+  endAndFallAr: string;
+  endAndFallEn: string;
+  defeatedByAr: string;
+  defeatedByEn: string;
+  territories: CivilizationTerritory[];
+  borderCountryIsos?: string[];
+  borderRings?: [number, number][][];
+  rulers: CivilizationRuler[];
+}
+
+export interface CountryMinister {
+  roleAr: string;
+  roleEn: string;
+  nameAr: string;
+  nameEn: string;
+}
+
+export interface CountryGovernanceInfo {
+  headOfStateAr: string;
+  headOfStateEn: string;
+  headTitleAr: string;
+  headTitleEn: string;
+  headOfGovAr: string;
+  headOfGovEn: string;
+  ministers: CountryMinister[];
+}
 
 export type SearchCategory = 'menu' | 'countries' | 'islands' | 'states' | 'cities';
 
@@ -195,6 +273,9 @@ export interface MapTarget {
   countryIsoNumeric?: string;
   featureId?: string;
   siteId?: string;
+  highlights?: { name: string; lat: number; lng: number }[];
+  borderCountryIsos?: string[];
+  borderRings?: [number, number][][];
 }
 
 export interface QuizStats {
@@ -207,6 +288,13 @@ export interface WikiArticleData {
   officialNameEn: string;
   governmentAr: string;
   governmentEn: string;
+  headOfStateAr: string;
+  headOfStateEn: string;
+  headTitleAr: string;
+  headTitleEn: string;
+  headOfGovAr: string;
+  headOfGovEn: string;
+  ministers: CountryMinister[];
   languagesAr: string;
   languagesEn: string;
   currencyAr: string;
@@ -232,6 +320,8 @@ export interface WikiArticleData {
   economySectionEn: string;
   cultureAr: string;
   cultureEn: string;
+  touristPlacesAr: string[];
+  touristPlacesEn: string[];
   borders: string[];
   fifaRank: number | null;
   fifaPoints: number | null;

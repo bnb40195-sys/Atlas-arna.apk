@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Bookmark,
+  Camera,
   ChevronLeft,
   ChevronRight,
   Crown,
@@ -14,9 +15,12 @@ import {
   Search,
   Shuffle,
   Sparkles,
+  Users,
   Waves,
   X,
 } from 'lucide-react';
+import { HeritageMediaBanner } from './HeritageMediaBanner';
+import { IntroVideoPlayer } from './IntroVideoPlayer';
 import {
   AtlasPreferences,
   CityRecord,
@@ -174,6 +178,12 @@ export const SearchExploreView: React.FC<SearchExploreViewProps> = ({
         (c.parentCountry?.en.toLowerCase().includes(q) ?? false) ||
         article.officialNameAr.toLowerCase().includes(q) ||
         article.officialNameEn.toLowerCase().includes(q) ||
+        article.governmentAr.toLowerCase().includes(q) ||
+        article.governmentEn.toLowerCase().includes(q) ||
+        article.headOfStateAr.toLowerCase().includes(q) ||
+        article.headOfStateEn.toLowerCase().includes(q) ||
+        article.headOfGovAr.toLowerCase().includes(q) ||
+        article.headOfGovEn.toLowerCase().includes(q) ||
         article.languagesAr.toLowerCase().includes(q) ||
         article.languagesEn.toLowerCase().includes(q) ||
         article.currencyAr.toLowerCase().includes(q) ||
@@ -182,6 +192,8 @@ export const SearchExploreView: React.FC<SearchExploreViewProps> = ({
         (tr?.continentsEn.toLowerCase().includes(q) ?? false) ||
         heritage.foundedByAr.toLowerCase().includes(q) ||
         heritage.ancientRulersAr.toLowerCase().includes(q) ||
+        article.touristPlacesAr.some((p) => p.toLowerCase().includes(q)) ||
+        article.touristPlacesEn.some((p) => p.toLowerCase().includes(q)) ||
         c.callingCode.includes(q)
       );
     });
@@ -608,11 +620,13 @@ export const SearchExploreView: React.FC<SearchExploreViewProps> = ({
 
           const tocSections = [
             { id: 'country-sec-overview', label: t.wiki.sectionOverview },
+            { id: 'country-sec-leadership', label: t.wiki.leadershipSection },
             { id: 'country-sec-geo', label: t.wiki.sectionGeography },
             { id: 'country-sec-history', label: t.wiki.sectionHistory },
             { id: 'country-sec-demo', label: t.wiki.sectionDemographics },
             { id: 'country-sec-econ', label: t.wiki.sectionEconomy },
             { id: 'country-sec-culture', label: t.wiki.sectionCulture },
+            { id: 'country-sec-tourism', label: t.wiki.sectionTourism },
             { id: 'country-sec-related', label: t.wiki.sectionRelated },
           ];
 
@@ -654,8 +668,16 @@ export const SearchExploreView: React.FC<SearchExploreViewProps> = ({
                   : t.wiki.noLandBorders,
             },
             {
+              label: t.wiki.headOfState,
+              value: displayAr ? article.headOfStateAr : article.headOfStateEn,
+            },
+            {
               label: t.wiki.government,
               value: displayAr ? article.governmentAr : article.governmentEn,
+            },
+            {
+              label: t.wiki.headOfGov,
+              value: displayAr ? article.headOfGovAr : article.headOfGovEn,
             },
             {
               label: t.wiki.languages,
@@ -773,14 +795,59 @@ export const SearchExploreView: React.FC<SearchExploreViewProps> = ({
                 </div>
               </div>
 
-              {/* 1. Overview */}
-              <section id="country-sec-overview" className="space-y-2">
-                <h3 className="text-sm font-bold" style={{ color: 'var(--ui-accent)' }}>
-                  {t.wiki.sectionOverview}
-                </h3>
-                <p className="text-sm leading-relaxed">
-                  {displayAr ? article.leadAr : article.leadEn}
-                </p>
+              {/* 1. Overview & Documentary Intro Video */}
+              <section id="country-sec-overview" className="space-y-4">
+                <div className="space-y-2">
+                  <h3 className="text-sm font-bold" style={{ color: 'var(--ui-accent)' }}>
+                    {t.wiki.sectionOverview}
+                  </h3>
+                  <p className="text-sm leading-relaxed">
+                    {displayAr ? article.leadAr : article.leadEn}
+                  </p>
+                </div>
+
+                <IntroVideoPlayer
+                  title={selectedCountry.names[lang] || selectedCountry.name}
+                  subtitle={`${displayAr ? article.officialNameAr : article.officialNameEn} · ${
+                    selectedCountry.capitalLocalized[lang] || selectedCountry.capital
+                  }`}
+                  siteId={countrySites[0]?.id || `country-${selectedCountry.iso2}`}
+                  countryIso2={selectedCountry.iso2}
+                  chapters={[
+                    {
+                      title: t.wiki.sectionOverview,
+                      caption: displayAr ? article.leadAr : article.leadEn,
+                      durationSec: 9,
+                    },
+                    {
+                      title: t.wiki.leadershipSection,
+                      caption: `${t.wiki.headOfState}: ${
+                        displayAr ? article.headOfStateAr : article.headOfStateEn
+                      } (${displayAr ? article.governmentAr : article.governmentEn}) · ${
+                        t.wiki.headOfGov
+                      }: ${displayAr ? article.headOfGovAr : article.headOfGovEn}`,
+                      durationSec: 10,
+                    },
+                    {
+                      title: t.wiki.sectionHistory,
+                      caption: displayAr ? article.historyAr : article.historyEn,
+                      durationSec: 10,
+                    },
+                    {
+                      title: t.wiki.touristPlacesTitle,
+                      caption: (displayAr ? article.touristPlacesAr : article.touristPlacesEn).join(
+                        displayAr ? '، ' : ', '
+                      ),
+                      durationSec: 9,
+                    },
+                    {
+                      title: t.wiki.sectionEconomy,
+                      caption: displayAr ? article.economySectionAr : article.economySectionEn,
+                      durationSec: 9,
+                    },
+                  ]}
+                  uiLang={uiLang}
+                />
               </section>
 
               {/* Encyclopedia Infobox Card */}
@@ -819,6 +886,82 @@ export const SearchExploreView: React.FC<SearchExploreViewProps> = ({
                       </span>
                     </div>
                   ))}
+                </div>
+              </section>
+
+              {/* Leadership, Government & Cabinet Ministers */}
+              <section
+                id="country-sec-leadership"
+                className="rounded-2xl border overflow-hidden"
+                style={{ backgroundColor: 'var(--ui-surface)', borderColor: 'var(--ui-border)' }}
+              >
+                <div
+                  className="px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs font-bold"
+                  style={{
+                    backgroundColor: 'var(--ui-surface-2)',
+                    borderColor: 'var(--ui-border)',
+                    color: 'var(--ui-accent)',
+                  }}
+                >
+                  <span className="flex items-center gap-2">
+                    <Users className="w-4 h-4 shrink-0" />
+                    <span>{t.wiki.leadershipSection}</span>
+                  </span>
+                  <span className="text-[10px] font-medium" style={{ color: 'var(--ui-muted)' }}>
+                    {t.wiki.leadershipUpdatedLabel}
+                  </span>
+                </div>
+                <div className="p-4 space-y-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <div style={{ color: 'var(--ui-muted)' }}>{t.wiki.headOfState}</div>
+                      <div className="font-bold mt-0.5 text-sm">
+                        {displayAr ? article.headOfStateAr : article.headOfStateEn}
+                      </div>
+                      <div className="text-[11px]" style={{ color: 'var(--ui-muted)' }}>
+                        {displayAr ? article.headTitleAr : article.headTitleEn}
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ color: 'var(--ui-muted)' }}>{t.wiki.government}</div>
+                      <div className="font-semibold mt-0.5">
+                        {displayAr ? article.governmentAr : article.governmentEn}
+                      </div>
+                      <div className="mt-1" style={{ color: 'var(--ui-muted)' }}>
+                        {t.wiki.headOfGov}:{' '}
+                        <span className="font-medium" style={{ color: 'var(--ui-text)' }}>
+                          {displayAr ? article.headOfGovAr : article.headOfGovEn}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {article.ministers.length > 0 && (
+                    <div className="pt-2.5 border-t space-y-2" style={{ borderColor: 'var(--ui-border)' }}>
+                      <div className="font-semibold" style={{ color: 'var(--ui-accent)' }}>
+                        {t.wiki.cabinetMinisters}
+                      </div>
+                      <div className="grid grid-cols-1 gap-1.5">
+                        {article.ministers.map((min, idx) => (
+                          <div
+                            key={idx}
+                            className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border"
+                            style={{
+                              backgroundColor: 'var(--ui-surface-2)',
+                              borderColor: 'var(--ui-border)',
+                            }}
+                          >
+                            <span style={{ color: 'var(--ui-muted)' }}>
+                              {displayAr ? min.roleAr : min.roleEn}
+                            </span>
+                            <span className="font-semibold text-end">
+                              {displayAr ? min.nameAr : min.nameEn}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </section>
 
@@ -886,6 +1029,18 @@ export const SearchExploreView: React.FC<SearchExploreViewProps> = ({
                 >
                   {t.wiki.sectionHistory}
                 </h3>
+                <HeritageMediaBanner
+                  siteId={`history-${selectedCountry.iso2}`}
+                  countryIso2={selectedCountry.iso2}
+                  title={
+                    displayAr
+                      ? `تاريخ ${selectedCountry.names.ar}`
+                      : `History of ${selectedCountry.name}`
+                  }
+                  subtitle={displayAr ? countryHeritage.foundedByAr : countryHeritage.foundedByEn}
+                  variant="hero"
+                  uiLang={uiLang}
+                />
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--ui-text)' }}>
                   {displayAr ? article.historyAr : article.historyEn}
                 </p>
@@ -958,6 +1113,34 @@ export const SearchExploreView: React.FC<SearchExploreViewProps> = ({
                   {displayAr ? article.cultureAr : article.cultureEn}
                 </p>
 
+                {countrySites.length > 0 && (
+                  <div className="space-y-2.5">
+                    <HeritageMediaBanner
+                      siteId={countrySites[0].id}
+                      countryIso2={selectedCountry.iso2}
+                      title={uiLang === 'ar' ? countrySites[0].nameAr : countrySites[0].nameEn}
+                      subtitle={uiLang === 'ar' ? countrySites[0].eraAr : countrySites[0].eraEn}
+                      variant="hero"
+                      uiLang={uiLang}
+                    />
+                    {countrySites.length > 1 && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {countrySites.slice(1).map((site) => (
+                          <HeritageMediaBanner
+                            key={site.id}
+                            siteId={site.id}
+                            countryIso2={site.countryIso2}
+                            title={uiLang === 'ar' ? site.nameAr : site.nameEn}
+                            subtitle={uiLang === 'ar' ? site.eraAr : site.eraEn}
+                            variant="hero"
+                            uiLang={uiLang}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div
                   className="rounded-xl border p-3.5 space-y-2 text-xs"
                   style={{ backgroundColor: 'var(--ui-surface)', borderColor: 'var(--ui-border)' }}
@@ -1006,7 +1189,44 @@ export const SearchExploreView: React.FC<SearchExploreViewProps> = ({
                 </div>
               </section>
 
-              {/* 7. Land Borders & Related Links */}
+              {/* 7. Tourist Places & Landmarks */}
+              <section id="country-sec-tourism" className="space-y-2.5 pt-1">
+                <h3
+                  className="text-base font-bold pb-1.5 border-b"
+                  style={{ borderColor: 'var(--ui-border)' }}
+                >
+                  {t.wiki.sectionTourism}
+                </h3>
+                <div
+                  className="rounded-xl border p-3.5 space-y-2 text-xs"
+                  style={{ backgroundColor: 'var(--ui-surface)', borderColor: 'var(--ui-border)' }}
+                >
+                  <div className="flex items-center gap-1.5 font-semibold" style={{ color: 'var(--ui-accent)' }}>
+                    <Camera className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t.wiki.touristPlacesTitle}</span>
+                  </div>
+                  <ul className="space-y-1.5">
+                    {(displayAr ? article.touristPlacesAr : article.touristPlacesEn).map(
+                      (place, idx) => (
+                        <li
+                          key={place}
+                          className="flex items-start gap-2 leading-relaxed"
+                        >
+                          <span
+                            className="font-mono tabular-nums text-[11px] mt-0.5 shrink-0"
+                            style={{ color: 'var(--ui-accent)' }}
+                          >
+                            {idx + 1}.
+                          </span>
+                          <span>{place}</span>
+                        </li>
+                      )
+                    )}
+                  </ul>
+                </div>
+              </section>
+
+              {/* 8. Land Borders & Related Links */}
               <section id="country-sec-related" className="space-y-3 pt-1 pb-6">
                 <h3
                   className="text-base font-bold pb-1.5 border-b"

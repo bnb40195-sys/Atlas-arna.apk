@@ -17,6 +17,8 @@ import {
   TRANSCONTINENTAL_COUNTRIES,
   TranscontinentalInfo,
 } from './countryBordersAndFifa';
+import { getCountryGovernance } from './countryGovernance';
+import { getCountryTouristPlaces } from './countryTourism';
 
 const FALLBACK_FIFA: FifaRankingEntry = {
   rank: null,
@@ -72,6 +74,8 @@ export function getCountryWikiArticle(country: CountryRecord): WikiArticleData {
   ] = f;
 
   const heritage = getCountryHeritage(country);
+  const governance = getCountryGovernance(country, governmentAr, governmentEn);
+  const tourism = getCountryTouristPlaces(country);
   const contAr = CONTINENT_AR[country.continent];
   const popFormatted = country.population.toLocaleString('en-US');
   const areaFormatted = country.areaKm2.toLocaleString('en-US');
@@ -118,6 +122,15 @@ export function getCountryWikiArticle(country: CountryRecord): WikiArticleData {
     officialNameEn,
     governmentAr,
     governmentEn,
+    headOfStateAr: governance.headOfStateAr,
+    headOfStateEn: governance.headOfStateEn,
+    headTitleAr: governance.headTitleAr,
+    headTitleEn: governance.headTitleEn,
+    headOfGovAr: governance.headOfGovAr,
+    headOfGovEn: governance.headOfGovEn,
+    ministers: governance.ministers,
+    touristPlacesAr: tourism.ar,
+    touristPlacesEn: tourism.en,
     languagesAr,
     languagesEn,
     currencyAr,

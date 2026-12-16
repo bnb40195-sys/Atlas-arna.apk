@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
+  Camera,
   Crown,
   Landmark,
   MapPin,
@@ -12,28 +14,43 @@ import {
 import {
   ArchaeologicalSiteRecord,
   AtlasPreferences,
+  Continent,
   CountryRecord,
   MapTarget,
 } from '../types/atlas';
 import { COUNTRIES_DATA } from '../data/atlasData';
 import { ARCHAEOLOGICAL_SITES, getCountryHeritage } from '../data/heritageData';
+import { getCountryTouristPlaces } from '../data/countryTourism';
 import { CONTINENT_AR, UI_STRINGS } from '../data/i18n';
+import { HeritageMediaBanner } from './HeritageMediaBanner';
 
 interface HeritageViewProps {
   preferences: AtlasPreferences;
   onBack: () => void;
   onOpenMap: (target: MapTarget) => void;
+  onOpenCountry?: (iso2: string) => void;
 }
 
-type HeritageTab = 'sites' | 'countries';
+type HeritageTab = 'sites' | 'tourism' | 'countries';
+
+const CONTINENTS: Continent[] = [
+  'Asia',
+  'Europe',
+  'Africa',
+  'North America',
+  'South America',
+  'Oceania',
+];
 
 export const HeritageView: React.FC<HeritageViewProps> = ({
   preferences,
   onBack,
   onOpenMap,
+  onOpenCountry,
 }) => {
   const [tab, setTab] = useState<HeritageTab>('sites');
   const [query, setQuery] = useState('');
+  const [continentFilter, setContinentFilter] = useState<'all' | Continent>('all');
   const [selectedSite, setSelectedSite] = useState<ArchaeologicalSiteRecord | null>(null);
   const [selectedCountry, setSelectedCountry] = useState<CountryRecord | null>(null);
 
@@ -56,9 +73,12 @@ export const HeritageView: React.FC<HeritageViewProps> = ({
 
   const filteredSites = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return ARCHAEOLOGICAL_SITES;
     return ARCHAEOLOGICAL_SITES.filter((s) => {
       const c = countryByIso2.get(s.countryIso2);
+      if (continentFilter !== 'all' && c && c.continent !== continentFilter) {
+        return false;
+      }
+      if (!q) return true;
       return (
         s.nameAr.toLowerCase().includes(q) ||
         s.nameEn.toLowerCase().includes(q) ||
@@ -70,29 +90,37 @@ export const HeritageView: React.FC<HeritageViewProps> = ({
         (c?.name.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [query, countryByIso2]);
+  }, [query, continentFilter, countryByIso2]);
 
   const filteredCountries = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = sovereignCountries.filter((c) => {
+      if (continentFilter !== 'all' && c.continent !== continentFilter) {
+        return false;
+      }
       if (!q) return true;
       const h = getCountryHeritage(c);
+      const places = getCountryTouristPlaces(c);
       return (
         c.name.toLowerCase().includes(q) ||
         c.names.ar.toLowerCase().includes(q) ||
-        c.names[searchLang].toLowerCase().includes(q) ||
+        (c.names[searchLang] || '').toLowerCase().includes(q) ||
+        c.capital.toLowerCase().includes(q) ||
+        c.capitalLocalized.ar.toLowerCase().includes(q) ||
         h.foundedByAr.toLowerCase().includes(q) ||
         h.foundedByEn.toLowerCase().includes(q) ||
         h.ancientRulersAr.toLowerCase().includes(q) ||
         h.ancientRulersEn.toLowerCase().includes(q) ||
         h.sitesAr.some((st) => st.toLowerCase().includes(q)) ||
-        h.sitesEn.some((st) => st.toLowerCase().includes(q))
+        h.sitesEn.some((st) => st.toLowerCase().includes(q)) ||
+        places.ar.some((p) => p.toLowerCase().includes(q)) ||
+        places.en.some((p) => p.toLowerCase().includes(q))
       );
     });
     return [...list].sort((a, b) =>
       (a.names[searchLang] || a.name).localeCompare(b.names[searchLang] || b.name, searchLang)
     );
-  }, [sovereignCountries, query, searchLang]);
+  }, [sovereignCountries, query, continentFilter, searchLang]);
 
   const locateSite = (site: ArchaeologicalSiteRecord) => {
     onOpenMap({
@@ -109,13 +137,20 @@ export const HeritageView: React.FC<HeritageViewProps> = ({
   const locateCountry = (c: CountryRecord) => {
     onOpenMap({
       type: 'country',
-      label: c.name,
+      label: c.names[preferences.mapLanguage] || c.name,
       lat: c.lat,
       lng: c.lng,
       zoom: c.areaKm2 > 2_000_000 ? 2.6 : c.areaKm2 > 150_000 ? 4.4 : c.areaKm2 > 5_000 ? 6.5 : 8.5,
       countryIso2: c.iso2,
       countryIsoNumeric: c.isoNumeric,
     });
+  };
+
+  const continentLabel = (cont: 'all' | Continent) => {
+    if (cont === 'all') {
+      return uiLang === 'ar' ? 'كل القارات' : 'All Continents';
+    }
+    return uiLang === 'ar' ? CONTINENT_AR[cont] : cont;
   };
 
   const headerTitle = selectedSite
@@ -192,13 +227,13 @@ export const HeritageView: React.FC<HeritageViewProps> = ({
           </div>
 
           <div
-            className="grid grid-cols-2 gap-1.5 p-1 rounded-xl border"
+            className="grid grid-cols-3 gap-1 p-1 rounded-xl border"
             style={{ backgroundColor: 'var(--ui-surface-2)', borderColor: 'var(--ui-border)' }}
           >
             <button
               type="button"
               onClick={() => setTab('sites')}
-              className="py-2 px-3 text-xs font-semibold rounded-lg whitespace-nowrap transition-colors"
+              className="py-2 px-1.5 text-[11px] sm:text-xs font-semibold rounded-lg truncate transition-colors"
               style={{
                 backgroundColor: tab === 'sites' ? 'var(--ui-accent)' : 'transparent',
                 color: tab === 'sites' ? 'var(--ui-accent-contrast)' : 'var(--ui-text)',
@@ -208,8 +243,19 @@ export const HeritageView: React.FC<HeritageViewProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => setTab('tourism')}
+              className="py-2 px-1.5 text-[11px] sm:text-xs font-semibold rounded-lg truncate transition-colors"
+              style={{
+                backgroundColor: tab === 'tourism' ? 'var(--ui-accent)' : 'transparent',
+                color: tab === 'tourism' ? 'var(--ui-accent-contrast)' : 'var(--ui-text)',
+              }}
+            >
+              {t.heritage.tourismTab}
+            </button>
+            <button
+              type="button"
               onClick={() => setTab('countries')}
-              className="py-2 px-3 text-xs font-semibold rounded-lg whitespace-nowrap transition-colors"
+              className="py-2 px-1.5 text-[11px] sm:text-xs font-semibold rounded-lg truncate transition-colors"
               style={{
                 backgroundColor: tab === 'countries' ? 'var(--ui-accent)' : 'transparent',
                 color: tab === 'countries' ? 'var(--ui-accent-contrast)' : 'var(--ui-text)',
@@ -217,6 +263,27 @@ export const HeritageView: React.FC<HeritageViewProps> = ({
             >
               {t.heritage.countriesTab}
             </button>
+          </div>
+
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+            {(['all', ...CONTINENTS] as const).map((cont) => {
+              const active = continentFilter === cont;
+              return (
+                <button
+                  key={cont}
+                  type="button"
+                  onClick={() => setContinentFilter(cont)}
+                  className="px-2.5 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap shrink-0 transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: active ? 'var(--ui-accent)' : 'var(--ui-surface-2)',
+                    borderColor: active ? 'var(--ui-accent)' : 'var(--ui-border)',
+                    color: active ? 'var(--ui-accent-contrast)' : 'var(--ui-text)',
+                  }}
+                >
+                  {continentLabel(cont)}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
@@ -226,8 +293,25 @@ export const HeritageView: React.FC<HeritageViewProps> = ({
           <div className="p-4 sm:p-5 space-y-5">
             {(() => {
               const parent = countryByIso2.get(selectedSite.countryIso2);
+              const parentPlaces = parent ? getCountryTouristPlaces(parent) : null;
+              const parentPlacesList = parentPlaces
+                ? uiLang === 'ar'
+                  ? parentPlaces.ar
+                  : parentPlaces.en
+                : [];
               return (
                 <>
+                  <HeritageMediaBanner
+                    siteId={selectedSite.id}
+                    countryIso2={selectedSite.countryIso2}
+                    title={uiLang === 'ar' ? selectedSite.nameAr : selectedSite.nameEn}
+                    subtitle={`${parent ? parent.names[searchLang] || parent.name : ''} · ${
+                      uiLang === 'ar' ? selectedSite.eraAr : selectedSite.eraEn
+                    }`}
+                    variant="hero"
+                    uiLang={uiLang}
+                  />
+
                   <div className="flex items-start gap-3">
                     {parent && (
                       <span className={`fi fi-${parent.iso2} text-3xl rounded-xs shrink-0 mt-0.5`} />
@@ -270,20 +354,52 @@ export const HeritageView: React.FC<HeritageViewProps> = ({
                         {uiLang === 'ar' ? selectedSite.ancientRulersAr : selectedSite.ancientRulersEn}
                       </p>
                     </div>
+
+                    {parentPlacesList.length > 0 && (
+                      <div>
+                        <div className="flex items-center gap-1.5 text-xs font-semibold mb-1.5" style={{ color: 'var(--ui-accent)' }}>
+                          <Camera className="w-3.5 h-3.5" />
+                          <span>{t.wiki.touristPlacesTitle}</span>
+                        </div>
+                        <ul className="space-y-1 text-sm list-disc list-inside">
+                          {parentPlacesList.map((place, idx) => (
+                            <li key={idx}>{place}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => locateSite(selectedSite)}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-xl text-sm font-semibold whitespace-nowrap"
-                    style={{
-                      backgroundColor: 'var(--ui-accent)',
-                      color: 'var(--ui-accent-contrast)',
-                    }}
-                  >
-                    <MapPin className="w-4 h-4 shrink-0" />
-                    <span>{t.heritage.showOnMap}</span>
-                  </button>
+                  <div className="flex flex-wrap gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => locateSite(selectedSite)}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-xl text-sm font-semibold whitespace-nowrap"
+                      style={{
+                        backgroundColor: 'var(--ui-accent)',
+                        color: 'var(--ui-accent-contrast)',
+                      }}
+                    >
+                      <MapPin className="w-4 h-4 shrink-0" />
+                      <span>{t.heritage.showOnMap}</span>
+                    </button>
+
+                    {parent && onOpenCountry && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenCountry(parent.iso2)}
+                        className="inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[44px] rounded-xl border text-sm font-semibold whitespace-nowrap"
+                        style={{
+                          backgroundColor: 'var(--ui-surface)',
+                          borderColor: 'var(--ui-border)',
+                          color: 'var(--ui-text)',
+                        }}
+                      >
+                        <BookOpen className="w-4 h-4 shrink-0" style={{ color: 'var(--ui-accent)' }} />
+                        <span>{t.tourism.openCountryWiki}</span>
+                      </button>
+                    )}
+                  </div>
                 </>
               );
             })()}
@@ -295,8 +411,25 @@ export const HeritageView: React.FC<HeritageViewProps> = ({
             {(() => {
               const heritage = getCountryHeritage(selectedCountry);
               const sites = uiLang === 'ar' ? heritage.sitesAr : heritage.sitesEn;
+              const tourism = getCountryTouristPlaces(selectedCountry);
+              const touristPlaces = uiLang === 'ar' ? tourism.ar : tourism.en;
               return (
                 <>
+                  <HeritageMediaBanner
+                    siteId={`history-${selectedCountry.iso2}`}
+                    countryIso2={selectedCountry.iso2}
+                    title={selectedCountry.names[searchLang] || selectedCountry.name}
+                    subtitle={
+                      tab === 'tourism'
+                        ? touristPlaces[0]
+                        : uiLang === 'ar'
+                          ? heritage.sitesAr[0]
+                          : heritage.sitesEn[0]
+                    }
+                    variant="hero"
+                    uiLang={uiLang}
+                  />
+
                   <div className="flex items-center gap-3.5">
                     <span className={`fi fi-${selectedCountry.iso2} text-4xl rounded-xs shrink-0`} />
                     <div className="min-w-0">
@@ -312,6 +445,47 @@ export const HeritageView: React.FC<HeritageViewProps> = ({
                     </div>
                   </div>
 
+                  {/* Tourist Attractions Section */}
+                  <section
+                    className="rounded-2xl border p-4 space-y-2.5"
+                    style={{
+                      backgroundColor: 'var(--ui-surface)',
+                      borderColor: 'var(--ui-border)',
+                    }}
+                  >
+                    <div
+                      className="flex items-center gap-1.5 text-xs font-bold"
+                      style={{ color: 'var(--ui-accent)' }}
+                    >
+                      <Camera className="w-4 h-4 shrink-0" />
+                      <span>{t.wiki.touristPlacesTitle}</span>
+                    </div>
+                    <div className="space-y-2">
+                      {touristPlaces.map((place, idx) => (
+                        <div
+                          key={`${selectedCountry.iso2}-tour-${idx}`}
+                          className="rounded-xl border px-3 py-2 flex items-start gap-2.5 text-sm"
+                          style={{
+                            backgroundColor: 'var(--ui-surface-2)',
+                            borderColor: 'var(--ui-border)',
+                          }}
+                        >
+                          <span
+                            className="w-5 h-5 rounded-md text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5"
+                            style={{
+                              backgroundColor: 'var(--ui-surface)',
+                              color: 'var(--ui-accent)',
+                            }}
+                          >
+                            {idx + 1}
+                          </span>
+                          <span className="leading-relaxed flex-1">{place}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+
+                  {/* Archaeological Sites & History Section */}
                   <div
                     className="space-y-4 border-y py-4"
                     style={{ borderColor: 'var(--ui-border)' }}
@@ -349,18 +523,36 @@ export const HeritageView: React.FC<HeritageViewProps> = ({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => locateCountry(selectedCountry)}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-xl text-sm font-semibold whitespace-nowrap"
-                    style={{
-                      backgroundColor: 'var(--ui-accent)',
-                      color: 'var(--ui-accent-contrast)',
-                    }}
-                  >
-                    <MapPin className="w-4 h-4 shrink-0" />
-                    <span>{t.heritage.showOnMap}</span>
-                  </button>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => locateCountry(selectedCountry)}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-xl text-sm font-semibold whitespace-nowrap"
+                      style={{
+                        backgroundColor: 'var(--ui-accent)',
+                        color: 'var(--ui-accent-contrast)',
+                      }}
+                    >
+                      <MapPin className="w-4 h-4 shrink-0" />
+                      <span>{t.heritage.showOnMap}</span>
+                    </button>
+
+                    {onOpenCountry && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenCountry(selectedCountry.iso2)}
+                        className="inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[44px] rounded-xl border text-sm font-semibold whitespace-nowrap"
+                        style={{
+                          backgroundColor: 'var(--ui-surface)',
+                          borderColor: 'var(--ui-border)',
+                          color: 'var(--ui-text)',
+                        }}
+                      >
+                        <BookOpen className="w-4 h-4 shrink-0" style={{ color: 'var(--ui-accent)' }} />
+                        <span>{t.tourism.openCountryWiki}</span>
+                      </button>
+                    )}
+                  </div>
                 </>
               );
             })()}
@@ -382,12 +574,21 @@ export const HeritageView: React.FC<HeritageViewProps> = ({
                     onClick={() => setSelectedSite(site)}
                     className="flex items-center gap-3 min-w-0 flex-1 text-start"
                   >
-                    {parent && (
-                      <span className={`fi fi-${parent.iso2} text-xl rounded-xs shrink-0`} />
-                    )}
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold truncate">
-                        {uiLang === 'ar' ? site.nameAr : site.nameEn}
+                    <HeritageMediaBanner
+                      siteId={site.id}
+                      countryIso2={site.countryIso2}
+                      title={uiLang === 'ar' ? site.nameAr : site.nameEn}
+                      variant="thumb"
+                      uiLang={uiLang}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        {parent && (
+                          <span className={`fi fi-${parent.iso2} text-sm rounded-xs shrink-0`} />
+                        )}
+                        <div className="text-sm font-semibold truncate">
+                          {uiLang === 'ar' ? site.nameAr : site.nameEn}
+                        </div>
                       </div>
                       <div className="text-xs truncate mt-0.5" style={{ color: 'var(--ui-muted)' }}>
                         {parent ? parent.names[searchLang] || parent.name : ''} ·{' '}
@@ -420,10 +621,12 @@ export const HeritageView: React.FC<HeritageViewProps> = ({
           </div>
         )}
 
-        {!selectedSite && !selectedCountry && tab === 'countries' && (
+        {!selectedSite && !selectedCountry && (tab === 'tourism' || tab === 'countries') && (
           <div className="divide-y" style={{ borderColor: 'var(--ui-border)' }}>
             {filteredCountries.map((c) => {
               const heritage = getCountryHeritage(c);
+              const tourism = getCountryTouristPlaces(c);
+              const touristPlaces = uiLang === 'ar' ? tourism.ar : tourism.en;
               const firstSite = uiLang === 'ar' ? heritage.sitesAr[0] : heritage.sitesEn[0];
               return (
                 <div
@@ -436,14 +639,24 @@ export const HeritageView: React.FC<HeritageViewProps> = ({
                     onClick={() => setSelectedCountry(c)}
                     className="flex items-center gap-3 min-w-0 flex-1 text-start"
                   >
+                    <HeritageMediaBanner
+                      siteId={`history-${c.iso2}`}
+                      countryIso2={c.iso2}
+                      title={c.names[searchLang] || c.name}
+                      variant="thumb"
+                      uiLang={uiLang}
+                    />
                     <span className={`fi fi-${c.iso2} text-xl rounded-xs shrink-0`} />
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="text-sm font-semibold truncate">
                         {c.names[searchLang] || c.name}
                       </div>
                       <div className="text-xs truncate mt-0.5" style={{ color: 'var(--ui-muted)' }}>
-                        {firstSite} ·{' '}
-                        {uiLang === 'ar' ? heritage.foundedByAr : heritage.foundedByEn}
+                        {tab === 'tourism'
+                          ? touristPlaces.slice(0, 2).join(' · ')
+                          : `${firstSite} · ${
+                              uiLang === 'ar' ? heritage.foundedByAr : heritage.foundedByEn
+                            }`}
                       </div>
                     </div>
                   </button>

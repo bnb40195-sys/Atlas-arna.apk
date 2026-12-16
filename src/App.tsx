@@ -2,6 +2,7 @@ import React, { Component, ErrorInfo, ReactNode, Suspense, lazy, useEffect, useS
 import {
   Check,
   Compass,
+  Crown,
   Download,
   Globe2,
   Landmark,
@@ -47,6 +48,8 @@ import {
 } from './data/countryBordersAndFifa';
 
 import { AtlasMap } from './components/AtlasMap';
+import { CIVILIZATIONS_DATA } from './data/civilizationsData';
+import { OFFICIAL_MEDIA_REGISTRY } from './data/officialMediaRegistry';
 const SearchExploreView = lazy(() =>
   import('./components/SearchExploreView').then((m) => ({ default: m.SearchExploreView }))
 );
@@ -55,6 +58,9 @@ const FeaturesView = lazy(() =>
 );
 const HeritageView = lazy(() =>
   import('./components/HeritageView').then((m) => ({ default: m.HeritageView }))
+);
+const CivilizationsView = lazy(() =>
+  import('./components/CivilizationsView').then((m) => ({ default: m.CivilizationsView }))
 );
 const QuizView = lazy(() => import('./components/QuizView').then((m) => ({ default: m.QuizView })));
 const CompassView = lazy(() =>
@@ -149,6 +155,17 @@ export default function App() {
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [packsModalOpen, setPacksModalOpen] = useState(false);
   const [downloadedExport, setDownloadedExport] = useState(false);
+  const [cachePhotosState, setCachePhotosState] = useState<{
+    running: boolean;
+    done: number;
+    total: number;
+    finished: boolean;
+  }>({
+    running: false,
+    done: 0,
+    total: Object.keys(OFFICIAL_MEDIA_REGISTRY).length,
+    finished: false,
+  });
 
   const [preferences, setPreferences] = useState<AtlasPreferences>(() => {
     try {
@@ -201,6 +218,8 @@ export default function App() {
     root.style.setProperty('--ui-muted', theme.muted);
     root.style.setProperty('--ui-accent', accent);
     root.style.setProperty('--ui-accent-contrast', accentContrast);
+    root.style.backgroundColor = theme.bg;
+    document.body.style.backgroundColor = theme.bg;
 
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
     if (metaThemeColor) {
@@ -288,6 +307,7 @@ export default function App() {
       fifaRankings: FIFA_WORLD_RANKINGS,
       geoFeatures: GEO_FEATURES_DATA,
       archaeologicalSites: ARCHAEOLOGICAL_SITES,
+      civilizationsAndEmpires: CIVILIZATIONS_DATA,
       states: STATES_DATA,
       cities: CITIES_DATA,
     };
@@ -301,6 +321,69 @@ export default function App() {
       setDownloadedExport(true);
       setTimeout(() => setDownloadedExport(false), 3000);
     };
+
+  const handleCacheAllPhotos = async () => {
+    if (cachePhotosState.running) return;
+    const urls = Array.from(
+      new Set(Object.values(OFFICIAL_MEDIA_REGISTRY).map((m) => m.imageUrl).filter(Boolean))
+    );
+    setCachePhotosState({
+      running: true,
+      done: 0,
+      total: urls.length,
+      finished: false,
+    });
+
+    if (typeof window === 'undefined' || !('caches' in window)) {
+      setCachePhotosState({
+        running: false,
+        done: urls.length,
+        total: urls.length,
+        finished: true,
+      });
+      return;
+    }
+
+    try {
+      const cache = await window.caches.open('atlas-official-media-v1');
+      let completed = 0;
+      const batchSize = 8;
+      for (let i = 0; i < urls.length; i += batchSize) {
+        const batch = urls.slice(i, i + batchSize);
+        await Promise.all(
+          batch.map(async (url) => {
+            try {
+              const existing = await cache.match(url);
+              if (!existing) {
+                const res = await fetch(url, { mode: 'no-cors' });
+                if (res && (res.ok || res.type === 'opaque')) {
+                  await cache.put(url, res);
+                }
+              }
+            } catch {
+              // Skip transient network error and continue remaining photos
+            } finally {
+              completed += 1;
+            }
+          })
+        );
+        setCachePhotosState({
+          running: true,
+          done: completed,
+          total: urls.length,
+          finished: false,
+        });
+      }
+      setCachePhotosState({
+        running: false,
+        done: urls.length,
+        total: urls.length,
+        finished: true,
+      });
+    } catch {
+      setCachePhotosState((prev) => ({ ...prev, running: false }));
+    }
+  };
 
     const uiLang = preferences.uiLanguage;
     const t = UI_STRINGS[uiLang];
@@ -335,8 +418,19 @@ export default function App() {
         onClick: () => setView('features'),
       },
     {
+      id: 'civilizations',
+      title:
+        uiLang === 'ar'
+          ? `الحضارات والإمبراطوريات والخلافة والقبائل (${CIVILIZATIONS_DATA.length})`
+          : `Civilizations, Empires, Caliphates & Tribes (${CIVILIZATIONS_DATA.length})`,
+      desc: t.home.civilizationsCardDesc,
+      Icon: Crown,
+      color: '#eab308',
+      onClick: () => setView('civilizations'),
+    },
+    {
       id: 'heritage',
-      title: uiLang === 'ar' ? `المواقع الأثرية والتاريخ (${SOVEREIGN_COUNT})` : `Archaeology & History (${SOVEREIGN_COUNT})`,
+      title: uiLang === 'ar' ? `${t.menu.heritage} (${SOVEREIGN_COUNT})` : `${t.menu.heritage} (${SOVEREIGN_COUNT})`,
       desc: t.home.heritageCardDesc,
       Icon: Landmark,
       color: '#f59e0b',
@@ -488,7 +582,7 @@ export default function App() {
             {t.home.heroDesc}
           </p>
 
-          <div className="pt-1 flex flex-wrap items-center gap-2.5">
+          <div className="pt-1 flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => setView('map')}
@@ -582,6 +676,17 @@ export default function App() {
         return (
           <Suspense fallback={panelLoader}>
             <HeritageView
+              preferences={preferences}
+              onBack={() => setView('home')}
+              onOpenMap={openMapWithTarget}
+              onOpenCountry={openCountryEncyclopedia}
+            />
+          </Suspense>
+        );
+      case 'civilizations':
+        return (
+          <Suspense fallback={panelLoader}>
+            <CivilizationsView
               preferences={preferences}
               onBack={() => setView('home')}
               onOpenMap={openMapWithTarget}
@@ -746,7 +851,7 @@ export default function App() {
               </button>
             </div>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--ui-muted)' }}>
-              {t.pwa.desc}
+              {t.pwa.offlinePackDesc}
             </p>
             <div
               className="divide-y border rounded-xl overflow-hidden text-xs"
@@ -797,6 +902,49 @@ export default function App() {
                 <span className="font-mono">{COUNTRIES_DATA.length}</span>
               </div>
             </div>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={handleCacheAllPhotos}
+                disabled={cachePhotosState.running}
+                className="w-full py-2.5 px-4 border text-sm font-semibold rounded-xl transition-opacity hover:opacity-90 flex items-center justify-between gap-2 disabled:opacity-70"
+                style={{
+                  backgroundColor: 'var(--ui-surface-2)',
+                  borderColor: 'var(--ui-accent)',
+                  color: 'var(--ui-text)',
+                }}
+              >
+                <span className="truncate">
+                  {cachePhotosState.running
+                    ? t.pwa.cachingPhotos
+                    : cachePhotosState.finished
+                      ? t.pwa.photosCached
+                      : t.pwa.cacheAllPhotos}
+                </span>
+                <span className="text-xs font-mono shrink-0" style={{ color: 'var(--ui-accent)' }}>
+                  {cachePhotosState.done}/{cachePhotosState.total}
+                </span>
+              </button>
+
+              {cachePhotosState.running && (
+                <div
+                  className="h-1.5 w-full rounded-full overflow-hidden"
+                  style={{ backgroundColor: 'var(--ui-surface-2)' }}
+                >
+                  <div
+                    className="h-full transition-all duration-200"
+                    style={{
+                      width: `${Math.round(
+                        (cachePhotosState.done / Math.max(1, cachePhotosState.total)) * 100
+                      )}%`,
+                      backgroundColor: 'var(--ui-accent)',
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+
             <div className="flex gap-2">
               <button
                 type="button"

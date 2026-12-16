@@ -19,9 +19,67 @@ export interface UiStrings {
     search: string;
     features: string;
     heritage: string;
+    civilizations: string;
+    tourism: string;
     quiz: string;
     compass: string;
     preferences: string;
+  };
+  entry: {
+    badge: string;
+    title: string;
+    subtitle: string;
+    quickEnter: string;
+    openMapDirect: string;
+    openCivilizations: string;
+    openCountries: string;
+    openHeritage: string;
+    skipNextTime: string;
+    reopenEntry: string;
+  };
+  civilizations: {
+    title: string;
+    subtitle: string;
+    searchPlaceholder: string;
+    all: string;
+    civilization: string;
+    empire: string;
+    caliphate: string;
+    tribe: string;
+    era: string;
+    capital: string;
+    ruledRegions: string;
+    territoriesOnMap: string;
+    rulers: string;
+    achievements: string;
+    showOnMap: string;
+    countSuffix: string;
+    religion: string;
+    islamEntry: string;
+    militaryForces: string;
+    conquests: string;
+    wars: string;
+    inventions: string;
+    endAndFall: string;
+    defeatedBy: string;
+    extentMapTitle: string;
+    introVideoTitle: string;
+    playVideo: string;
+    pauseVideo: string;
+    narrateOn: string;
+    narrateOff: string;
+    expandVideo: string;
+    exitExpandVideo: string;
+    continuousDoc: string;
+    bordersLegend: string;
+  };
+  tourism: {
+    title: string;
+    subtitle: string;
+    searchPlaceholder: string;
+    landmarksCount: string;
+    openCountryWiki: string;
+    showOnMap: string;
   };
   home: {
     heroTitle: string;
@@ -34,6 +92,8 @@ export interface UiStrings {
     islandsCardDesc: string;
     featuresCardDesc: string;
     heritageCardDesc: string;
+    civilizationsCardDesc: string;
+    tourismCardDesc: string;
     quizCardDesc: string;
     compassCardDesc: string;
     prefsCardDesc: string;
@@ -95,6 +155,7 @@ export interface UiStrings {
   heritage: {
     title: string;
     sitesTab: string;
+    tourismTab: string;
     countriesTab: string;
     searchPlaceholder: string;
     archaeologicalSites: string;
@@ -117,6 +178,10 @@ export interface UiStrings {
     infoboxTitle: string;
     officialName: string;
     government: string;
+    headOfState: string;
+    headOfGov: string;
+    cabinetMinisters: string;
+    leadershipSection: string;
     languages: string;
     currency: string;
     timezone: string;
@@ -133,6 +198,10 @@ export interface UiStrings {
     sectionDemographics: string;
     sectionEconomy: string;
     sectionCulture: string;
+    sectionTourism: string;
+    touristPlacesTitle: string;
+    introVideoSection: string;
+    leadershipUpdatedLabel: string;
     sectionRelated: string;
     landBorders: string;
     noLandBorders: string;
@@ -293,6 +362,10 @@ export interface UiStrings {
     exportJson: string;
     exported: string;
     quickLang: string;
+    cacheAllPhotos: string;
+    cachingPhotos: string;
+    photosCached: string;
+    offlinePackDesc: string;
   };
 }
 
@@ -306,23 +379,83 @@ export const UI_STRINGS: Record<UiLanguage, UiStrings> = {
       map: 'الخريطة التفاعلية',
       search: 'الدول والجزر والمدن',
       features: 'المضائق والمحيطات والأنهار والطبيعة',
-      heritage: 'المواقع الأثرية والتاريخ',
+      heritage: 'الأماكن السياحية والآثار والتاريخ',
+      civilizations: 'الحضارات والإمبراطوريات والخلافة والقبائل',
+      tourism: 'الأماكن السياحية في العالم',
       quiz: 'الاختبارات الجغرافية',
       compass: 'البوصلة واتجاه القبلة',
       preferences: 'المظهر والتفضيلات',
     },
+    entry: {
+      badge: 'موسوعة الجغرافيا والتاريخ والآثار',
+      title: 'أطلس الحضارات والعالم',
+      subtitle: 'بوابة تفاعلية شاملة لاستكشاف 196 دولة و40 جزيرة، والحضارات والإمبراطوريات والخلافات الإسلامية والقبائل، والمواقع الأثرية بالصور.',
+      quickEnter: 'دخول سريع إلى التطبيق',
+      openMapDirect: 'الخريطة التفاعلية',
+      openCivilizations: 'الحضارات والخلافة والقبائل',
+      openCountries: 'موسوعة الدول والحكام',
+      openHeritage: 'المواقع الأثرية بالصور',
+      skipNextTime: 'تخطي شاشة الدخول عند الفتح القادم',
+      reopenEntry: 'شاشة الترحيب والدخول السريع',
+    },
+    civilizations: {
+      title: 'الحضارات والإمبراطوريات والخلافة والقبائل',
+      subtitle: 'سجل شامل للحضارات القديمة والإمبراطوريات والخلافة الإسلامية والقبائل مع خريطة الحدود وقائمة الحكام',
+      searchPlaceholder: 'ابحث عن حضارة، إمبراطورية، خلافة، قبيلة، حاكم أو حدود حكم...',
+      all: 'الكل',
+      civilization: 'الحضارات',
+      empire: 'الإمبراطوريات',
+      caliphate: 'الخلافة الإسلامية',
+      tribe: 'القبائل',
+      era: 'الحقبة الزمنية',
+      capital: 'العاصمة / المركز',
+      ruledRegions: 'أماكن الحكم ونطاق الحدود',
+      territoriesOnMap: 'نطاق الحدود التاريخية على الخريطة',
+      rulers: 'الحكام والخلفاء والملوك عبر العصور',
+      achievements: 'أبرز الإنجازات والإرث الحضاري',
+      showOnMap: 'عرض خريطة الحدود على الخريطة التفاعلية',
+      countSuffix: 'سجل',
+      religion: 'الدين والمعتقد السائد',
+      islamEntry: 'متى دخله الإسلام / الصلة بالإسلام',
+      militaryForces: 'القوات والجيوش والتنظيم العسكري',
+      conquests: 'أبرز الفتوحات والتوسعات',
+      wars: 'الحروب والمعارك الكبرى',
+      inventions: 'الاختراعات والابتكارات',
+      endAndFall: 'متى انتهت وكيف سقطت',
+      defeatedBy: 'من انتصر عليها / القوى الوارثة',
+      extentMapTitle: 'خريطة الحدود التاريخية',
+      introVideoTitle: 'فيديو تعريفي تفاعلي',
+      playVideo: 'تشغيل الفيديو التعريفي',
+      pauseVideo: 'إيقاف مؤقت',
+      narrateOn: 'التعليق الصوتي مُفعّل',
+      narrateOff: 'صامت (نص فقط)',
+      expandVideo: 'تكبير الفيديو',
+      exitExpandVideo: 'تصغير',
+      continuousDoc: 'التعريف الكامل المتواصل',
+      bordersLegend: 'حدود النفوذ التاريخي',
+    },
+    tourism: {
+      title: 'الأماكن السياحية في العالم',
+      subtitle: 'أبرز المعالم والوجهات السياحية في جميع الدول الـ 196 والأقاليم مع الصور والخريطة',
+      searchPlaceholder: 'ابحث عن دولة أو معلم سياحي (مثلاً: البتراء، العلا، إيفل، كيوتو)...',
+      landmarksCount: 'معلم سياحي',
+      openCountryWiki: 'موسوعة الدولة الكاملة',
+      showOnMap: 'عرض على الخريطة',
+    },
     home: {
       heroTitle: 'موسوعة العالم والحضارات في متناول يدك',
       heroDesc:
-        'استكشف 196 دولة و40 جزيرة وإقليماً بموسوعة شاملة داخل قسم الدول، والمضائق والمحيطات والبحار والأنهار والبحيرات والصحاري والغابات والمواقع الأثرية وتاريخ كل بلد وحكامه في القدم.',
+        'استكشف 196 دولة و40 جزيرة وإقليماً بموسوعة شاملة داخل قسم الدول، والأماكن السياحية، والحضارات والإمبراطوريات والخلافة والقبائل، والمواقع الأثرية بالصور.',
       openMapCta: 'استعراض الخريطة العالمية',
       quickThemeTitle: 'تخصيص ألوان الواجهة الرئيسية',
       quickThemeDesc: 'اختر السمة أو اللون المفضل للواجهة مباشرة',
       sectionsTitle: 'أقسام الأطلس',
-      sovereignCardDesc: '196 دولة بموسوعة شاملة وبطاقات المعلومات والآثار والتاريخ',
+      sovereignCardDesc: '196 دولة بموسوعة شاملة، اسم الرئيس/الحاكم، نظام الحكم والوزراء',
       islandsCardDesc: '40 جزيرة وإقليماً تابعاً مستقلاً عن قائمة الدول',
       featuresCardDesc: 'مضائق، محيطات، ممرات، بحار، أنهار، بحيرات، صحاري وغابات العالم',
-      heritageCardDesc: 'المواقع الأثرية، المؤسسون والدول الحاكمة قديماً لكل بلد',
+      heritageCardDesc: 'الأماكن السياحية والمواقع الأثرية وتاريخ وحكام جميع الدول الـ 196 بالصور والخريطة',
+      civilizationsCardDesc: 'الحضارات، الإمبراطوريات، الخلافة الإسلامية والقبائل مع خريطة الحدود وحكامهم',
+      tourismCardDesc: 'أبرز المعالم والوجهات السياحية في 196 دولة بالصور والخريطة',
       quizCardDesc: 'اختبر معلوماتك في الأعلام والعواصم والمساحات والسكان',
       compassCardDesc: 'بوصلة دقيقة لتحديد الشمال واتجاه القبلة وأي دولة على الخريطة',
       prefsCardDesc: 'تخصيص ألوان الخريطة والواجهة واللغات وإعدادات التطبيق',
@@ -382,10 +515,11 @@ export const UI_STRINGS: Record<UiLanguage, UiStrings> = {
       showOnMap: 'تحديد على الخريطة',
     },
     heritage: {
-      title: 'المواقع الأثرية وتاريخ الدول',
-      sitesTab: 'أبرز المواقع الأثرية',
-      countriesTab: 'سجل الحضارات (196 دولة)',
-      searchPlaceholder: 'ابحث عن موقع أثري، دولة، مؤسس أو حضارة حاكمة...',
+      title: 'الأماكن السياحية والآثار والتاريخ',
+      sitesTab: 'المواقع الأثرية',
+      tourismTab: 'الأماكن السياحية (196)',
+      countriesTab: 'تاريخ الدول (196)',
+      searchPlaceholder: 'ابحث عن معلم سياحي، موقع أثري، دولة، مؤسس أو حضارة حاكمة...',
       archaeologicalSites: 'أبرز المواقع الأثرية',
       foundedBy: 'من أسّسه / الحضارات المؤسسة',
       ancientRulers: 'الدول والإمبراطوريات التي حكمته في القدم',
@@ -406,6 +540,10 @@ export const UI_STRINGS: Record<UiLanguage, UiStrings> = {
       infoboxTitle: 'البطاقة الموسوعية',
       officialName: 'الاسم الرسمي',
       government: 'نظام الحكم',
+      headOfState: 'الرئيس / الحاكم',
+      headOfGov: 'رئيس الحكومة / الوزراء',
+      cabinetMinisters: 'أبرز الوزراء والقيادة التنفيذية',
+      leadershipSection: 'القيادة ونظام الحكم والوزراء',
       languages: 'اللغات الرسمية',
       currency: 'العملة',
       timezone: 'المنطقة الزمنية',
@@ -422,7 +560,11 @@ export const UI_STRINGS: Record<UiLanguage, UiStrings> = {
       sectionDemographics: '4. السكان واللغات',
       sectionEconomy: '5. الاقتصاد والبنية التحتية',
       sectionCulture: '6. الثقافة والمواقع الأثرية',
-      sectionRelated: '7. الحدود البرية والروابط ذات الصلة',
+      sectionTourism: '7. الأماكن والمعالم السياحية',
+      touristPlacesTitle: 'أشهر الأماكن السياحية في الدولة',
+      introVideoSection: 'فيديو تعريفي عن الدولة',
+      leadershipUpdatedLabel: 'تحديث قائمة الحكام والملوك (2026–2027)',
+      sectionRelated: '8. الحدود البرية والروابط ذات الصلة',
       landBorders: 'الحدود البرية',
       noLandBorders: 'لا توجد حدود برية (دولة أو جزيرة بحرية)',
       bordersCountUnit: 'حدود برية',
@@ -582,6 +724,10 @@ export const UI_STRINGS: Record<UiLanguage, UiStrings> = {
       exportJson: 'تصدير الموسوعة JSON',
       exported: 'تم التصدير',
       quickLang: 'تغيير سريع للغة',
+      cacheAllPhotos: 'حفظ جميع الصور للعمل بدون نت',
+      cachingPhotos: 'جارٍ حفظ الصور بدون نت...',
+      photosCached: 'تم حفظ الصور للعمل بدون نت',
+      offlinePackDesc: 'يعمل التطبيق بالكامل بدون إنترنت (الخرائط والأعلام وبيانات 196 دولة والحضارات والسياحة)، ويمكنك أيضاً تنزيل جميع الصور الرسمية مسبقاً.',
     },
   },
   en: {
@@ -593,23 +739,83 @@ export const UI_STRINGS: Record<UiLanguage, UiStrings> = {
       map: 'Interactive Map',
       search: 'Countries, Islands & Cities',
       features: 'Straits, Oceans, Rivers & Nature',
-      heritage: 'Archaeology & History',
+      heritage: 'Tourism, Archaeology & History',
+      civilizations: 'Civilizations, Empires, Caliphates & Tribes',
+      tourism: 'World Tourist Attractions',
       quiz: 'Geography Quizzes',
       compass: 'Compass & Qibla',
       preferences: 'Theme & Preferences',
     },
+    entry: {
+      badge: 'World Geography, History & Heritage',
+      title: 'Civilizations & World Atlas',
+      subtitle: 'Interactive encyclopedia of 196 countries, 40 islands, ancient civilizations, empires, Islamic caliphates, historical tribes, and illustrated archaeological sites.',
+      quickEnter: 'Quick Enter App',
+      openMapDirect: 'Interactive Map',
+      openCivilizations: 'Civilizations & Caliphates',
+      openCountries: 'Countries & Leaders',
+      openHeritage: 'Archaeological Sites',
+      skipNextTime: 'Skip entry screen on next launch',
+      reopenEntry: 'Welcome & Quick Entry Screen',
+    },
+    civilizations: {
+      title: 'Civilizations, Empires, Caliphates & Tribes',
+      subtitle: 'Comprehensive archive of civilizations, empires, Islamic caliphates & major tribes with historical borders and rulers',
+      searchPlaceholder: 'Search civilization, empire, caliphate, tribe, ruler or border region...',
+      all: 'All',
+      civilization: 'Civilizations',
+      empire: 'Empires',
+      caliphate: 'Islamic Caliphates',
+      tribe: 'Tribes',
+      era: 'Historical Era',
+      capital: 'Capital / Seat',
+      ruledRegions: 'Ruled Territories & Borders',
+      territoriesOnMap: 'Historical Borders on Map',
+      rulers: 'Rulers, Caliphs & Kings Across Eras',
+      achievements: 'Key Achievements & Legacy',
+      showOnMap: 'Show Border Map on Interactive Atlas',
+      countSuffix: 'entries',
+      religion: 'Predominant Religion & Faith',
+      islamEntry: 'Arrival of Islam & Islamic Era',
+      militaryForces: 'Military Forces & Armies',
+      conquests: 'Major Conquests & Expansion',
+      wars: 'Major Wars & Battles',
+      inventions: 'Inventions & Innovations',
+      endAndFall: 'End & Fall of Empire',
+      defeatedBy: 'Defeated By / Successor Powers',
+      extentMapTitle: 'Historical Borders Map',
+      introVideoTitle: 'Interactive Intro Video',
+      playVideo: 'Play Intro Video',
+      pauseVideo: 'Pause',
+      narrateOn: 'Voice Narration On',
+      narrateOff: 'Muted (Captions)',
+      expandVideo: 'Fullscreen Video',
+      exitExpandVideo: 'Minimize',
+      continuousDoc: 'Complete Continuous Narration',
+      bordersLegend: 'Historical Border Extent',
+    },
+    tourism: {
+      title: 'World Tourist Attractions',
+      subtitle: 'Top tourist destinations and landmarks across all 196 countries & territories with photos and map navigation',
+      searchPlaceholder: 'Search country or tourist attraction (e.g. Petra, AlUla, Eiffel, Kyoto)...',
+      landmarksCount: 'landmarks',
+      openCountryWiki: 'Full Encyclopedia',
+      showOnMap: 'Show on Map',
+    },
     home: {
       heroTitle: 'World Geography & Ancient Civilizations Atlas',
       heroDesc:
-        'Explore 196 countries, 40 dependent islands, complete country encyclopedia profiles, oceans, seas, rivers, lakes, straits, passages, deserts, forests, and archaeological heritage.',
+        'Explore 196 countries, 40 dependent islands, world tourist attractions, country leaders & ministers, civilizations, empires, Islamic caliphates, tribes, and illustrated heritage.',
       openMapCta: 'Explore World Map',
       quickThemeTitle: 'Customize Home Interface Theme',
       quickThemeDesc: 'Switch color themes or pick your custom UI accent color',
       sectionsTitle: 'Atlas Modules',
-      sovereignCardDesc: '196 countries with complete encyclopedia, ancient history & sites',
+      sovereignCardDesc: '196 countries with head of state, government system, ministers & history',
       islandsCardDesc: '40 dependent islands & territories separated from countries',
       featuresCardDesc: 'All major straits, oceans, canals, seas, rivers, lakes, deserts & forests',
-      heritageCardDesc: 'World archaeological sites, founders & ancient empires',
+      heritageCardDesc: 'Tourist attractions, illustrated archaeological sites & history for all 196 countries',
+      civilizationsCardDesc: 'Civilizations, empires, Islamic caliphates & tribes with border maps and rulers',
+      tourismCardDesc: 'Iconic tourist destinations across all 196 countries with photos & maps',
       quizCardDesc: 'Test flags, capitals, areas, populations & dialing codes',
       compassCardDesc: 'Live compass dial with North, Qibla bearing & target country azimuth',
       prefsCardDesc: 'Customize map colors, UI appearance, languages & app settings',
@@ -669,10 +875,11 @@ export const UI_STRINGS: Record<UiLanguage, UiStrings> = {
       showOnMap: 'Show on Map',
     },
     heritage: {
-      title: 'Archaeological Sites & Country Heritage',
-      sitesTab: 'World Archaeological Sites',
-      countriesTab: 'Country Civilizations (196)',
-      searchPlaceholder: 'Search site, country, founder or ancient empire...',
+      title: 'Tourism, Archaeology & History',
+      sitesTab: 'Archaeological Sites',
+      tourismTab: 'Tourist Attractions (196)',
+      countriesTab: 'Country History (196)',
+      searchPlaceholder: 'Search tourist landmark, archaeological site, country, or ruler...',
       archaeologicalSites: 'Archaeological Sites',
       foundedBy: 'Founded / Established By',
       ancientRulers: 'Ancient Rulers & Empires',
@@ -692,7 +899,11 @@ export const UI_STRINGS: Record<UiLanguage, UiStrings> = {
       tableOfContents: 'Contents',
       infoboxTitle: 'Encyclopedia Infobox',
       officialName: 'Official Name',
-      government: 'Government',
+      government: 'Government System',
+      headOfState: 'President / Ruler',
+      headOfGov: 'Prime Minister / Head of Gov',
+      cabinetMinisters: 'Key Ministers & Cabinet',
+      leadershipSection: 'Leadership, Government & Ministers',
       languages: 'Official Languages',
       currency: 'Currency',
       timezone: 'Time Zone',
@@ -709,7 +920,11 @@ export const UI_STRINGS: Record<UiLanguage, UiStrings> = {
       sectionDemographics: '4. Demographics & Languages',
       sectionEconomy: '5. Economy & Infrastructure',
       sectionCulture: '6. Culture & Archaeological Sites',
-      sectionRelated: '7. Land Borders & Related Links',
+      sectionTourism: '7. Tourist Places & Attractions',
+      touristPlacesTitle: 'Top Tourist Destinations',
+      introVideoSection: 'Country Intro Video',
+      leadershipUpdatedLabel: 'Updated Heads of State & Rulers (2026–2027)',
+      sectionRelated: '8. Land Borders & Related Links',
       landBorders: 'Land Borders',
       noLandBorders: 'No land borders (Island / Maritime)',
       bordersCountUnit: 'land borders',
@@ -869,6 +1084,10 @@ export const UI_STRINGS: Record<UiLanguage, UiStrings> = {
       exportJson: 'Export Atlas JSON',
       exported: 'Exported JSON',
       quickLang: 'Quick Language',
+      cacheAllPhotos: 'Save All Photos for Offline Use',
+      cachingPhotos: 'Caching offline photos...',
+      photosCached: 'All photos cached offline',
+      offlinePackDesc: 'The vector maps, flags, 196 countries, civilizations, and tourism guide work 100% offline. You can also pre-download all official photos.',
     },
   },
 };
